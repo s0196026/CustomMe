@@ -5,6 +5,7 @@
     <uses-permission android:name="android.permission.INTERNET" />
 
     <application
+        android:name=".CustomMeApplication"
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
@@ -27,6 +28,11 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- API-ключ Яндекс.Карт (подставляется из local.properties при сборке) -->
+        <meta-data
+            android:name="com.yandex.mapkit.apikey"
+            android:value="${mapkitApiKey}" />
     </application>
 
 </manifest>

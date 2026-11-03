@@ -1,3 +1,16 @@
+import java.util.Properties
+
+// API-ключ Яндекс.Карт (MapKit): берётся из local.properties (YANDEX_MAPKIT_API_KEY=...).
+// Получить бесплатный ключ: https://developer.yandex.ru/ -> Приложения -> Добавить приложение
+// -> вкладка "iOS/Android API" -> создать ключ доступа MapKit.
+val localProperties = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) {
+        file.inputStream().use { load(it) }
+    }
+}
+val yandexMapkitApiKey: String = localProperties.getProperty("YANDEX_MAPKIT_API_KEY", "")
+
 plugins {
     alias(libs.plugins.android.application)
     //alias(libs.plugins.kotlin.android)
@@ -12,10 +25,12 @@ android {
 
     defaultConfig {
         applicationId = "com.example.customme"
-        minSdk = 24
+        minSdk = 26
         targetSdk = 37
         versionCode = 1
         versionName = "1.0"
+
+        manifestPlaceholders["mapkitApiKey"] = yandexMapkitApiKey
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -80,7 +95,6 @@ dependencies {
     implementation(libs.firebase.storage)
     implementation(libs.firebase.messaging)
 
-    // Maps
-    implementation(libs.play.services.maps)
-    implementation(libs.play.services.location)
+    // Maps — Yandex MapKit (карта пунктов приёма)
+    implementation(libs.yandex.mapkit)
 }

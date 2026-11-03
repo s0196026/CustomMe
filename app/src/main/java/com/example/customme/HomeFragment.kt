@@ -35,7 +35,8 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
             showComplexity = false,
             onPostClick = { post -> openPost(post) },
             onMenuClick = { post -> openPostMenu(post) },
-            onFiltersClick = { openFilters() }
+            onFiltersClick = { openFilters() },
+            onDropOffPointsClick = { openDropOffPoints() }
         )
 
         val layoutManager = GridLayoutManager(requireContext(), 2)
@@ -49,7 +50,26 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         binding.recyclerView.adapter = adapter
         binding.recyclerView.setPadding(0, 0, 0, 0)
 
+        binding.etSearchHome.setOnClickListener { openSearch() }
+        binding.btnSearchHome.setOnClickListener { openSearch() }
+
         loadPosts()
+    }
+
+    /** Открывает экран поиска с фильтрацией. */
+    private fun openSearch() {
+        (activity as? MainActivity)?.openFragment(
+            SearchFragment(),
+            addToBackStack = true
+        )
+    }
+
+    /** Открывает карту пунктов приёма вторсырья. */
+    private fun openDropOffPoints() {
+        (activity as? MainActivity)?.openFragment(
+            MapFragment(),
+            addToBackStack = true
+        )
     }
 
     private fun loadPosts() {
@@ -114,12 +134,12 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
             return
         }
 
-        PostActions.showOwnerMenu(this, post) {
+        PostActions.showOwnerMenu(this, post, onEdit = {
             (activity as? MainActivity)?.openFragment(
                 CreateFragment.newInstance(post.id),
                 addToBackStack = true
             )
-        }
+        })
     }
 
     override fun onDestroyView() {

@@ -2,13 +2,11 @@ package com.example.customme
 
 import android.os.Bundle
 import android.view.View
-import android.widget.Toast
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.viewpager2.widget.ViewPager2
 import com.example.customme.databinding.FragmentPostDetailBinding
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -36,16 +34,11 @@ class PostDetailFragment : Fragment(R.layout.fragment_post_detail) {
             parentFragmentManager.popBackStack()
         }
 
-        binding.btnEdit.setOnClickListener {
-            post?.let { currentPost ->
-                (activity as? MainActivity)?.openFragment(
-                    CreateFragment.newInstance(currentPost.id),
-                    addToBackStack = true
-                )
-            }
-        }
+        // Меню «⋮» в шапке: редактирование и удаление своей публикации.
+        binding.btnMore.setOnClickListener { openPostMenu() }
 
-        binding.btnDelete.setOnClickListener { confirmDelete() }
+        // По имени автора переходим на его профиль.
+        binding.tvAuthor.setOnClickListener { openAuthorProfile() }
 
         binding.imagesPager.registerOnPageChangeCallback(
             object : ViewPager2.OnPageChangeCallback() {
@@ -73,8 +66,7 @@ class PostDetailFragment : Fragment(R.layout.fragment_post_detail) {
         }
 
         binding.tvError.isVisible = false
-        binding.btnEdit.isVisible = false
-        binding.btnDelete.isVisible = false
+        binding.btnMore.isVisible = false
         setLoading(true)
 
         viewLifecycleOwner.lifecycleScope.launch {
@@ -87,8 +79,8 @@ class PostDetailFragment : Fragment(R.layout.fragment_post_detail) {
 
                 val isOwner = loadedPost.authorId ==
                     FirebaseAuth.getInstance().currentUser?.uid
-                binding.btnEdit.isVisible = isOwner
-                binding.btnDelete.isVisible = isOwner
+                // Управлять публикацией может только её владелец.
+                binding.btnMore.isVisible = isOwner
 
                 setLoading(false)
             } catch (error: Exception) {
@@ -146,40 +138,38 @@ class PostDetailFragment : Fragment(R.layout.fragment_post_detail) {
         }
     }
 
-    private fun confirmDelete() {
+    /** Меню «⋮»: редактирование и удаление своей публикации. */
+    private fun openPostMenu() {
         val currentPost = post ?: return
 
-        MaterialAlertDialogBuilder(requireContext())
-            .setTitle("Удалить публикацию?")
-            .setMessage("Это действие нельзя отменить.")
-            .setNegativeButton("Отмена", null)
-            .setPositiveButton("Удалить") { _, _ -> deletePost(currentPost) }
-            .show()
+        PostActions.showOwnerMenu(
+            this,
+            currentPost,
+            onEdit = {
+                (activity as? MainActivity)?.openFragment(
+                    CreateFragment.newInstance(currentPost.id),
+                    addToBackStack = true
+                )
+            },
+            // После удаления возвращаемся назад — публикации больше нет.
+            onDelete = { parentFragmentManager.popBackStack() }
+        )
     }
 
-    private fun deletePost(post: Post) {
-        setLoading(true)
+    /** Переход на профиль автора публикации. */
+    private fun openAuthorProfile() {
+        val currentPost = post ?: return
+        if (currentPost.authorId.isBlank()) return
 
-        viewLifecycleOwner.lifecycleScope.launch {
-            try {
-                PostRepository.deletePost(post)
-                Toast.makeText(
-                    requireContext(),
-                    "Публикация удалена",
-                    Toast.LENGTH_SHORT
-                ).show()
-                parentFragmentManager.popBackStack()
-            } catch (error: Exception) {
-                setLoading(false)
-                showError(FirebaseErrorMapper.message(error))
-            }
-        }
+        (activity as? MainActivity)?.openFragment(
+            ProfileFragment.newInstance(currentPost.authorId, currentPost.authorName),
+            addToBackStack = true
+        )
     }
 
     private fun setLoading(loading: Boolean) {
         binding.progress.isVisible = loading
-        binding.btnEdit.isEnabled = !loading
-        binding.btnDelete.isEnabled = !loading
+        binding.btnMore.isEnabled = !loading
     }
 
     private fun showError(message: String) {

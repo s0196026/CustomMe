@@ -28,7 +28,7 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:gravity="center"
-            android:text="Фильтры"
+            android:text="фильтры"
             android:textColor="@color/green_text"
             android:textStyle="bold"
             android:textSize="14sp" />
@@ -36,10 +36,14 @@
 
     <!-- Кнопка Пункты приёма -->
     <androidx.cardview.widget.CardView
+        android:id="@+id/btnDropOffPoints"
         android:layout_width="0dp"
         android:layout_height="40dp"
         android:layout_weight="1"
         android:layout_marginStart="8dp"
+        android:clickable="true"
+        android:focusable="true"
+        android:foreground="?attr/selectableItemBackground"
         app:cardCornerRadius="20dp"
         app:cardElevation="0dp"
         app:cardBackgroundColor="@color/green_primary"
@@ -49,7 +53,7 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:gravity="center"
-            android:text="Пункты приёма"
+            android:text="пункты приёма"
             android:textColor="@color/green_text"
             android:textStyle="bold"
             android:textSize="14sp" />

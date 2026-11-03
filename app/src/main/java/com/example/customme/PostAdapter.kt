@@ -13,7 +13,8 @@ class PostAdapter(
     private val showComplexity: Boolean = true,
     private val onPostClick: (Post) -> Unit = {},
     private val onMenuClick: (Post) -> Unit = onPostClick,
-    private val onFiltersClick: () -> Unit = {}
+    private val onFiltersClick: () -> Unit = {},
+    private val onDropOffPointsClick: () -> Unit = {}
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
     private val typeFilters = 0
@@ -58,6 +59,7 @@ class PostAdapter(
         return if (viewType == typeFilters) {
             val holder = FiltersViewHolder(ItemFiltersBinding.inflate(inflater, parent, false))
             holder.binding.btnFilters.setOnClickListener { onFiltersClick() }
+            holder.binding.btnDropOffPoints.setOnClickListener { onDropOffPointsClick() }
             holder
         } else {
             val holder = PostViewHolder(ItemPostBinding.inflate(inflater, parent, false))
@@ -90,9 +92,9 @@ class PostAdapter(
 
     private fun bindFilters(holder: FiltersViewHolder) {
         holder.binding.tvFiltersLabel.text = if (filtersCount > 0) {
-            "Фильтры ($filtersCount)"
+            "фильтры ($filtersCount)"
         } else {
-            "Фильтры"
+            "фильтры"
         }
     }
 
@@ -102,10 +104,10 @@ class PostAdapter(
         with(holder.binding) {
             postTitle.text = post.title
 
-            val stars = PostComplexity.normalize(post.complexity)
+            /*val stars = PostComplexity.normalize(post.complexity)
             postComplexity.text = stars
             postComplexity.isVisible = showComplexity && stars.isNotBlank()
-
+*/
             val carouselAdapter = PostCarouselAdapter(images) { onPostClick(post) }
             holder.carouselAdapter = carouselAdapter
             postImages.adapter = carouselAdapter

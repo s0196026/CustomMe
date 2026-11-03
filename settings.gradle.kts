@@ -19,6 +19,8 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        // Yandex MapKit
+        maven("https://maven.yandex.ru")
     }
 }
 

@@ -61,15 +61,15 @@
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
-        android:textColor="#1A1A1A"
-        android:textSize="12sp"
+        android:textColor="@color/black"
+        android:textSize="14sp"
         android:maxLines="1"
         android:ellipsize="end"
         app:layout_constraintTop_toBottomOf="@id/cardImage"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toStartOf="@id/btnMore" />
 
-    <!-- Сложность -->
+    <!--&lt;!&ndash; Сложность &ndash;&gt;
     <TextView
         android:id="@+id/postComplexity"
         android:layout_width="0dp"
@@ -82,15 +82,16 @@
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/postTitle"
-        tools:text="★★" />
+        tools:text="★★" />-->
 
     <!-- Троеточие -->
     <TextView
         android:id="@+id/btnMore"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
+        android:textSize="14sp"
         android:text="..."
-        android:textColor="#757575"
+        android:textColor="@color/black"
         android:textStyle="bold"
         app:layout_constraintBottom_toBottomOf="@id/postTitle"
         app:layout_constraintEnd_toEndOf="parent" />

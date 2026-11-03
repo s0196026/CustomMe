@@ -55,7 +55,7 @@ class MainActivity : AppCompatActivity() {
         when (itemId) {
             R.id.nav_home -> replaceFragment(HomeFragment())
             R.id.nav_create -> replaceFragment(CreateFragment())
-            R.id.nav_profile -> replaceFragment(ProfileFragment())
+            R.id.nav_profile -> replaceFragment(ProfileFragment.newInstance())
         }
     }
 
