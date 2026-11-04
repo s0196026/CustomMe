@@ -1,6 +1,5 @@
 package com.example.customme
 
-import android.content.Intent
 import android.os.Bundle
 import android.view.View
 import android.widget.Toast
@@ -11,7 +10,6 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.GridLayoutManager
 import com.example.customme.databinding.FragmentProfileBinding
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.launch
 
@@ -22,8 +20,9 @@ import kotlinx.coroutines.launch
  * С аргументами [ARG_USER_ID] и [ARG_USER_NAME] — профиль другого пользователя
  * (переход по имени автора из публикации).
  *
- * В чужом профиле скрыты личное меню и настройки; заголовок блока — «кастомизации».
- * Подписки и мессенджер пока не реализованы.
+ * В чужом профиле скрыты личное меню и настройки, заголовок блока — «кастомизации»,
+ * вместо меню показывается кнопка «написать» (открывает чат с автором).
+ * В своём профиле иконка сообщений в панели открывает список чатов.
  */
 class ProfileFragment : Fragment(R.layout.fragment_profile) {
 
@@ -93,12 +92,21 @@ class ProfileFragment : Fragment(R.layout.fragment_profile) {
 
         binding.tvUsername.text = displayUserName()
 
+        // Кнопка «написать» — только в профиле другого пользователя.
+        binding.btnWrite.isVisible = !isOwnProfile
+        binding.btnWrite.setOnClickListener { openChatWithUser() }
+
         if (isOwnProfile) {
-            binding.btnMessages.setOnClickListener { showComingSoon("Сообщения") }
+            binding.btnMessages.setOnClickListener {
+                (activity as? MainActivity)?.openFragment(
+                    ChatsFragment(),
+                    addToBackStack = true
+                )
+            }
             binding.btnBoxes.setOnClickListener { showComingSoon("Ящики") }
             binding.btnNotifications.setOnClickListener { showComingSoon("Уведомления") }
             binding.btnCart.setOnClickListener { showComingSoon("Корзина") }
-            binding.btnSettings.setOnClickListener { showSettings() }
+            binding.btnSettings.setOnClickListener { ProfileSettings.showLogoutDialog(this) }
         }
     }
 
@@ -173,6 +181,37 @@ class ProfileFragment : Fragment(R.layout.fragment_profile) {
         )
     }
 
+    /** Находит (или создаёт) чат с владельцем профиля и открывает переписку. */
+    private fun openChatWithUser() {
+        val otherUid = userId ?: return
+        if (otherUid == currentUid) return
+
+        binding.btnWrite.isEnabled = false
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                val chatId = ChatRepository.getOrCreateChat(otherUid, userName)
+
+                if (_binding == null) return@launch
+                binding.btnWrite.isEnabled = true
+
+                (activity as? MainActivity)?.openFragment(
+                    ChatFragment.newInstance(chatId, displayUserName()),
+                    addToBackStack = true
+                )
+            } catch (error: Exception) {
+                if (_binding != null) {
+                    binding.btnWrite.isEnabled = true
+                    Toast.makeText(
+                        requireContext(),
+                        FirebaseErrorMapper.message(error),
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }
+    }
+
     private fun openPostMenu(post: Post) {
         PostActions.showOwnerMenu(this, post, onEdit = {
             (activity as? MainActivity)?.openFragment(
@@ -184,24 +223,6 @@ class ProfileFragment : Fragment(R.layout.fragment_profile) {
 
     private fun showComingSoon(section: String) {
         Toast.makeText(requireContext(), "$section: раздел в разработке", Toast.LENGTH_SHORT).show()
-    }
-
-    private fun showSettings() {
-        MaterialAlertDialogBuilder(requireContext())
-            .setTitle("Настройки")
-            .setMessage("Выйти из аккаунта?")
-            .setNegativeButton("Отмена", null)
-            .setPositiveButton("Выйти") { _, _ -> logout() }
-            .show()
-    }
-
-    private fun logout() {
-        FirebaseAuth.getInstance().signOut()
-
-        val intent = Intent(requireContext(), AuthActivity::class.java)
-        intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
-        startActivity(intent)
-        requireActivity().finish()
     }
 
     override fun onDestroyView() {

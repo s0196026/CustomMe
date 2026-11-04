@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/white">
@@ -65,13 +66,30 @@
                     android:textStyle="bold" />
             </LinearLayout>
 
+            <!-- Кнопка «написать» (видна только в профиле другого пользователя) -->
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnWrite"
+                android:layout_width="match_parent"
+                android:layout_height="46dp"
+                android:layout_marginStart="20dp"
+                android:layout_marginTop="16dp"
+                android:layout_marginEnd="20dp"
+                android:backgroundTint="@color/green_dark"
+                android:text="написать"
+                android:textAllCaps="false"
+                android:textColor="@color/white"
+                android:textSize="15sp"
+                android:textStyle="bold"
+                android:visibility="gone"
+                app:cornerRadius="23dp" />
+
             <!-- Заголовок блока публикаций -->
             <TextView
                 android:id="@+id/tvPostsTitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="20dp"
-                android:layout_marginTop="24dp"
+                android:layout_marginTop="20dp"
                 android:text="ваши кастомизации"
                 android:textColor="@color/black"
                 android:textSize="16sp"
@@ -85,8 +103,8 @@
                 android:layout_marginTop="8dp"
                 android:clipToPadding="false"
                 android:nestedScrollingEnabled="false"
-                android:paddingStart="4dp"
-                android:paddingEnd="4dp"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
                 android:paddingBottom="16dp" />
 
             <TextView
@@ -107,73 +125,79 @@
     <LinearLayout
         android:id="@+id/menuProfile"
         android:layout_width="wrap_content"
-        android:layout_height="56dp"
+        android:layout_height="40dp"
         android:layout_gravity="bottom|center_horizontal"
         android:layout_marginBottom="16dp"
         android:background="@drawable/bg_profile_button"
         android:gravity="center"
         android:orientation="horizontal"
-        android:paddingStart="12dp"
-        android:paddingEnd="12dp"
-        android:visibility="gone">
+        android:paddingStart="25dp"
+        android:paddingEnd="25dp"
+        android:visibility="gone"
+        tools:visibility="visible">
 
         <ImageView
             android:id="@+id/btnMessages"
-            android:layout_width="46dp"
-            android:layout_height="46dp"
+            android:layout_width="25dp"
+            android:layout_height="25dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:clickable="true"
             android:contentDescription="@null"
             android:focusable="true"
-            android:padding="11dp"
+            android:layout_marginStart="13dp"
+            android:layout_marginEnd="13dp"
             android:src="@drawable/ic_chat"
             app:tint="@color/white" />
 
         <ImageView
             android:id="@+id/btnBoxes"
-            android:layout_width="46dp"
-            android:layout_height="46dp"
+            android:layout_width="25dp"
+            android:layout_height="25dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:clickable="true"
             android:contentDescription="@null"
             android:focusable="true"
-            android:padding="11dp"
+            android:layout_marginStart="13dp"
+            android:layout_marginEnd="13dp"
             android:src="@drawable/ic_heart"
             app:tint="@color/white" />
 
         <ImageView
             android:id="@+id/btnNotifications"
-            android:layout_width="46dp"
-            android:layout_height="46dp"
+            android:layout_width="25dp"
+            android:layout_height="25dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:clickable="true"
             android:contentDescription="@null"
             android:focusable="true"
-            android:padding="11dp"
+            android:layout_marginStart="13dp"
+            android:layout_marginEnd="13dp"
             android:src="@drawable/ic_bell"
             app:tint="@color/white" />
 
         <ImageView
             android:id="@+id/btnCart"
-            android:layout_width="46dp"
-            android:layout_height="46dp"
+            android:layout_width="25dp"
+            android:layout_height="25dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:clickable="true"
             android:contentDescription="@null"
             android:focusable="true"
-            android:padding="11dp"
+            android:layout_marginStart="13dp"
+            android:layout_marginEnd="13dp"
             android:src="@drawable/ic_cart"
             app:tint="@color/white" />
 
         <ImageView
             android:id="@+id/btnSettings"
-            android:layout_width="46dp"
-            android:layout_height="46dp"
+            android:layout_width="25dp"
+            android:layout_height="25dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:clickable="true"
             android:contentDescription="@null"
             android:focusable="true"
-            android:padding="11dp"
+            android:layout_marginStart="13dp"
+            android:layout_marginEnd="13dp"
             android:src="@drawable/ic_settings"
             app:tint="@color/white" />
     </LinearLayout>

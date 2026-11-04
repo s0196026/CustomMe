@@ -1,13 +1,20 @@
 package com.example.customme
 
 import android.os.Bundle
+import android.util.Log
 import android.view.View
+import android.widget.Toast
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.viewpager2.widget.ViewPager2
 import com.example.customme.databinding.FragmentPostDetailBinding
 import com.google.firebase.auth.FirebaseAuth
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -20,6 +27,17 @@ class PostDetailFragment : Fragment(R.layout.fragment_post_detail) {
 
     private var postId: String? = null
     private var post: Post? = null
+
+    private var commentsAdapter: CommentsAdapter? = null
+
+    /** Комментарии, пришедшие от слушателя Firestore. */
+    private var serverComments: List<Comment> = emptyList()
+
+    /**
+     * Отправленные с этого экрана, но ещё не подтверждённые слушателем —
+     * показываем сразу после отправки (дедупликация по id, как в чате).
+     */
+    private val pendingComments = mutableListOf<Comment>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -50,6 +68,8 @@ class PostDetailFragment : Fragment(R.layout.fragment_post_detail) {
                 }
             }
         )
+
+        setupComments()
     }
 
     override fun onResume() {
@@ -167,6 +187,120 @@ class PostDetailFragment : Fragment(R.layout.fragment_post_detail) {
         )
     }
 
+    // --- Комментарии ---
+
+    private fun setupComments() {
+        val adapter = CommentsAdapter()
+        commentsAdapter = adapter
+
+        binding.rvComments.layoutManager = LinearLayoutManager(requireContext())
+        binding.rvComments.adapter = adapter
+
+        binding.btnSendComment.setOnClickListener { sendComment() }
+
+        val id = postId
+        if (id != null) {
+            loadComments(id)
+        }
+    }
+
+    private fun loadComments(postId: String) {
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                // Переподключение слушателя при обрыве — чтобы новые комментарии
+                // появлялись вживую, а не только после повторного открытия.
+                while (true) {
+                    try {
+                        CommentRepository.observeComments(postId).collect { comments ->
+                            renderComments(comments)
+                        }
+                        delay(RETRY_DELAY_MS)
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        Log.w(TAG, "Слушатель комментариев оборвался", error)
+
+                        if (_binding != null && commentsAdapter?.itemCount == 0) {
+                            binding.tvCommentsEmpty.isVisible = true
+                            binding.tvCommentsEmpty.text =
+                                "не удалось загрузить комментарии\n${FirebaseErrorMapper.message(error)}"
+                        }
+
+                        delay(RETRY_DELAY_MS)
+                    }
+                }
+            }
+        }
+    }
+
+    /** Единая точка отрисовки: серверные комментарии + отправленные локально. */
+    private fun renderComments(comments: List<Comment>) {
+        val adapter = commentsAdapter ?: return
+        if (_binding == null) return
+
+        serverComments = comments
+
+        // Сервер подтвердил отправленный — убираем его из «ожидаемых».
+        pendingComments.removeAll { pending ->
+            comments.any { it.id == pending.id }
+        }
+
+        val visible = comments + pendingComments
+        adapter.submitList(visible)
+
+        binding.tvCommentsTitle.text = if (visible.isEmpty()) {
+            "комментарии"
+        } else {
+            "комментарии (${visible.size})"
+        }
+
+        binding.rvComments.isVisible = visible.isNotEmpty()
+        binding.tvCommentsEmpty.isVisible = visible.isEmpty()
+
+        if (visible.isEmpty()) {
+            binding.tvCommentsEmpty.text = "комментариев пока нет"
+        }
+    }
+
+    private fun sendComment() {
+        val id = postId ?: return
+        val text = binding.etComment.text?.toString().orEmpty().trim()
+        if (text.isEmpty()) return
+
+        binding.btnSendComment.isEnabled = false
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                val comment = CommentRepository.addComment(id, text)
+
+                // Показываем комментарий сразу, не дожидаясь слушателя.
+                pendingComments.add(comment)
+
+                if (_binding != null) {
+                    binding.etComment.setText("")
+                    renderComments(serverComments)
+
+                    // Прокручиваем к свежему комментарию.
+                    binding.scrollContent.post {
+                        _binding?.scrollContent?.fullScroll(View.FOCUS_DOWN)
+                    }
+                }
+            } catch (error: Exception) {
+                if (_binding != null) {
+                    Toast.makeText(
+                        requireContext(),
+                        FirebaseErrorMapper.message(error),
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            } finally {
+                if (_binding != null) {
+                    binding.btnSendComment.isEnabled = true
+                }
+            }
+        }
+    }
+
     private fun setLoading(loading: Boolean) {
         binding.progress.isVisible = loading
         binding.btnMore.isEnabled = !loading
@@ -183,6 +317,9 @@ class PostDetailFragment : Fragment(R.layout.fragment_post_detail) {
     }
 
     companion object {
+        private const val TAG = "PostDetailFragment"
+        private const val RETRY_DELAY_MS = 3_000L
+
         private const val ARG_POST_ID = "post_id"
 
         fun newInstance(postId: String): PostDetailFragment {
