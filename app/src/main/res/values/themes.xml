@@ -1,7 +1,6 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <!-- Base application theme. -->
     <style name="Base.Theme.CustomMe" parent="Theme.Material3.DayNight.NoActionBar">
-        <item name="colorPrimary">@color/green_primary</item>
+        <item name="colorPrimary">@color/green_text</item>
         <item name="colorPrimaryVariant">@color/green_dark</item>
         <item name="colorOnPrimary">@color/white</item>
         <item name="android:statusBarColor">@color/green_primary</item>
@@ -13,7 +12,6 @@
         <item name="itemIconSize">29dp</item>
         <item name="labelVisibilityMode">unlabeled</item>
         <item name="android:minHeight">60dp</item>
-        <!-- Убираем кружок (Ripple) при нажатии -->
         <item name="itemRippleColor">@android:color/transparent</item>
         <item name="itemBackground">@android:color/transparent</item>
     </style>

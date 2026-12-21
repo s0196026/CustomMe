@@ -4,6 +4,7 @@ import android.os.Bundle
 import android.util.Log
 import android.view.View
 import android.widget.Toast
+import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
@@ -12,6 +13,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.viewpager2.widget.ViewPager2
 import com.example.customme.databinding.FragmentPostDetailBinding
+import com.google.android.material.chip.Chip
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -28,6 +30,12 @@ class PostDetailFragment : Fragment(R.layout.fragment_post_detail) {
     private var postId: String? = null
     private var post: Post? = null
 
+    /**
+     * id комментария, на который пришли из уведомления: после первой
+     * отрисовки списка подсвечиваем его и прокручиваем к нему.
+     */
+    private var anchorCommentId: String? = null
+
     private var commentsAdapter: CommentsAdapter? = null
 
     /** Комментарии, пришедшие от слушателя Firestore. */
@@ -42,6 +50,7 @@ class PostDetailFragment : Fragment(R.layout.fragment_post_detail) {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         postId = arguments?.getString(ARG_POST_ID)
+        anchorCommentId = arguments?.getString(ARG_COMMENT_ID)
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
@@ -130,16 +139,14 @@ class PostDetailFragment : Fragment(R.layout.fragment_post_detail) {
             binding.tvComplexity.text = stars
             binding.tvComplexity.contentDescription = "сложность: $stars"
             binding.tvComplexity.isVisible = true
+            // Нажатие на сложность — список всех публикаций с такой сложностью.
+            binding.tvComplexity.setOnClickListener { openComplexityPosts(stars) }
         } else {
             binding.tvComplexity.isVisible = false
+            binding.tvComplexity.setOnClickListener(null)
         }
 
-        if (post.tags.isNotEmpty()) {
-            binding.tvTags.text = post.tags.joinToString("   ") { tag -> "#$tag" }
-            binding.tvTags.isVisible = true
-        } else {
-            binding.tvTags.isVisible = false
-        }
+        renderTags(post)
 
         if (post.description.isNotBlank()) {
             binding.tvDescription.text = post.description
@@ -156,6 +163,49 @@ class PostDetailFragment : Fragment(R.layout.fragment_post_detail) {
             binding.imagesPager.adapter = PostCarouselAdapter(post.imageUrls)
             binding.imagesPager.setCurrentItem(0, false)
         }
+    }
+
+    /**
+     * Ярлыки публикации: каждый тег — отдельный чип; нажатие открывает
+     * список всех публикаций с этим ярлыком.
+     */
+    private fun renderTags(post: Post) {
+        binding.chipGroupTags.removeAllViews()
+
+        if (post.tags.isEmpty()) {
+            binding.chipGroupTags.isVisible = false
+            return
+        }
+
+        post.tags.forEach { tag ->
+            val chip = Chip(requireContext()).apply {
+                text = "#$tag"
+                isCheckable = false
+                chipStrokeWidth = 0f
+                setChipBackgroundColorResource(R.color.green_primary)
+                setTextColor(ContextCompat.getColor(context, R.color.text_primary))
+                setOnClickListener { openTagPosts(tag) }
+            }
+            binding.chipGroupTags.addView(chip)
+        }
+
+        binding.chipGroupTags.isVisible = true
+    }
+
+    /** Открывает список всех публикаций с этим ярлыком. */
+    private fun openTagPosts(tag: String) {
+        (activity as? MainActivity)?.openFragment(
+            FilteredPostsFragment.newInstance(tag = tag),
+            addToBackStack = true
+        )
+    }
+
+    /** Открывает список всех публикаций с этой сложностью. */
+    private fun openComplexityPosts(complexity: String) {
+        (activity as? MainActivity)?.openFragment(
+            FilteredPostsFragment.newInstance(complexity = complexity),
+            addToBackStack = true
+        )
     }
 
     /** Меню «⋮»: редактирование и удаление своей публикации. */
@@ -187,10 +237,22 @@ class PostDetailFragment : Fragment(R.layout.fragment_post_detail) {
         )
     }
 
+    /** Переход на профиль автора комментария по нажатию на его имя. */
+    private fun openCommentAuthorProfile(comment: Comment) {
+        if (comment.authorId.isBlank()) return
+
+        (activity as? MainActivity)?.openFragment(
+            ProfileFragment.newInstance(comment.authorId, comment.authorName),
+            addToBackStack = true
+        )
+    }
+
     // --- Комментарии ---
 
     private fun setupComments() {
-        val adapter = CommentsAdapter()
+        val adapter = CommentsAdapter { comment ->
+            openCommentAuthorProfile(comment)
+        }
         commentsAdapter = adapter
 
         binding.rvComments.layoutManager = LinearLayoutManager(requireContext())
@@ -260,6 +322,53 @@ class PostDetailFragment : Fragment(R.layout.fragment_post_detail) {
         if (visible.isEmpty()) {
             binding.tvCommentsEmpty.text = "комментариев пока нет"
         }
+
+        // Пришли из уведомления — подсвечиваем и показываем нужный комментарий.
+        scrollToAnchor(visible)
+    }
+
+    /**
+     * Прокручивает к комментарию, на который открыли публикацию из уведомления,
+     * и подсвечивает его. Якорь тратится один раз — дальше пользователь
+     * листает экран сам.
+     */
+    private fun scrollToAnchor(visible: List<Comment>) {
+        val anchor = anchorCommentId ?: return
+        val index = visible.indexOfFirst { comment -> comment.id == anchor }
+        if (index < 0) return
+
+        anchorCommentId = null
+        commentsAdapter?.highlightedId = anchor
+
+        val rvComments = binding.rvComments
+
+        // Холдер появится после прокладки списка — ждём следующий кадр.
+        rvComments.post {
+            if (_binding == null) return@post
+            rvComments.scrollToPosition(index)
+            rvComments.post {
+                // За время ожидания view могла уже уничтожиться.
+                if (_binding == null) return@post
+
+                val itemView = rvComments.findViewHolderForAdapterPosition(index)?.itemView
+                    ?: return@post
+
+                // Координаты в окнах: так прокрутка не зависит от вложенности
+                // (RecyclerView внутри NestedScrollView).
+                val itemLocation = IntArray(2)
+                itemView.getLocationInWindow(itemLocation)
+                val scrollLocation = IntArray(2)
+                binding.scrollContent.getLocationInWindow(scrollLocation)
+
+                val offsetPx =
+                    (ANCHOR_SCROLL_OFFSET_DP * resources.displayMetrics.density).toInt()
+                val targetY = binding.scrollContent.scrollY +
+                    (itemLocation[1] - scrollLocation[1]) -
+                    offsetPx
+
+                binding.scrollContent.smoothScrollTo(0, targetY.coerceAtLeast(0))
+            }
+        }
     }
 
     private fun sendComment() {
@@ -321,11 +430,22 @@ class PostDetailFragment : Fragment(R.layout.fragment_post_detail) {
         private const val RETRY_DELAY_MS = 3_000L
 
         private const val ARG_POST_ID = "post_id"
+        private const val ARG_COMMENT_ID = "comment_id"
 
-        fun newInstance(postId: String): PostDetailFragment {
+        /** На сколько пикселей выше края экрана показывать комментарий-якорь. */
+        private const val ANCHOR_SCROLL_OFFSET_DP = 96f
+
+        /**
+         * @param commentId id комментария для подсветки и прокрутки —
+         * заполняется при открытии публикации из уведомления.
+         */
+        fun newInstance(postId: String, commentId: String? = null): PostDetailFragment {
             return PostDetailFragment().apply {
                 arguments = Bundle().apply {
                     putString(ARG_POST_ID, postId)
+                    if (commentId != null) {
+                        putString(ARG_COMMENT_ID, commentId)
+                    }
                 }
             }
         }

@@ -61,9 +61,19 @@ class ChatsFragment : Fragment(R.layout.fragment_chats) {
         binding.btnMessages.setOnClickListener { }
 
         binding.btnBoxes.setOnClickListener { showComingSoon("Ящики") }
-        binding.btnNotifications.setOnClickListener { showComingSoon("Уведомления") }
+        binding.btnNotifications.setOnClickListener {
+            (activity as? MainActivity)?.openFragment(
+                NotificationsFragment(),
+                addToBackStack = true
+            )
+        }
         binding.btnCart.setOnClickListener { showComingSoon("Корзина") }
-        binding.btnSettings.setOnClickListener { ProfileSettings.showLogoutDialog(this) }
+        binding.btnSettings.setOnClickListener {
+            (activity as? MainActivity)?.openFragment(
+                SettingsFragment(),
+                addToBackStack = true
+            )
+        }
     }
 
     private fun showComingSoon(section: String) {

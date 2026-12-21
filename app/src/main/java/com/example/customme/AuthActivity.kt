@@ -154,7 +154,6 @@ class AuthActivity : AppCompatActivity() {
                     Log.w(TAG, "Не удалось обновить displayName", e)
                 }
 
-                // Если Firestore ещё не настроен, регистрация всё равно не должна падать.
                 try {
                     val userData = hashMapOf<String, Any>(
                         "uid" to user.uid,

@@ -2,6 +2,7 @@ package com.example.customme
 
 import android.os.Bundle
 import android.view.View
+import android.widget.Toast
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
@@ -10,6 +11,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.GridLayoutManager
 import com.example.customme.databinding.FragmentHomeBinding
 import com.google.firebase.auth.FirebaseAuth
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 class HomeFragment : Fragment(R.layout.fragment_home) {
@@ -21,6 +23,9 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
 
     /** Все публикации из Firestore. */
     private var allPosts: List<Post> = emptyList()
+
+    /** id избранных публикаций текущего пользователя. */
+    private var favoriteIds: Set<String> = emptySet()
 
     /** Текущие фильтры ленты. */
     private var filter = PostFilter()
@@ -36,7 +41,8 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
             onPostClick = { post -> openPost(post) },
             onMenuClick = { post -> openPostMenu(post) },
             onFiltersClick = { openFilters() },
-            onDropOffPointsClick = { openDropOffPoints() }
+            onDropOffPointsClick = { openDropOffPoints() },
+            onFavoriteClick = { post -> toggleFavorite(post) }
         )
 
         val layoutManager = GridLayoutManager(requireContext(), 2)
@@ -76,10 +82,20 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 try {
-                    PostRepository.observeFeed().collect { posts ->
+                    // Лента + список блокировок: публикации заблокированных
+                    // авторов не показываем (обновляется живьём при блокировке).
+                    // + избранное — для заливки сердечек.
+                    combine(
+                        PostRepository.observeFeed(),
+                        UserRepository.observeBlockedIds(),
+                        FavoritesRepository.observeFavoriteIds()
+                    ) { posts, blockedIds, favoriteIds ->
+                        posts.filter { post -> post.authorId !in blockedIds } to favoriteIds
+                    }.collect { (posts, favorites) ->
                         if (_binding == null) return@collect
 
                         allPosts = posts
+                        favoriteIds = favorites
                         render()
                     }
                 } catch (error: Exception) {
@@ -102,6 +118,7 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         binding.progress.isVisible = false
 
         val visiblePosts = filter.apply(allPosts)
+        adapter.setFavoriteIds(favoriteIds)
         adapter.submitList(visiblePosts)
         adapter.setFiltersCount(filter.activeCount)
 
@@ -110,6 +127,26 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
             "по выбранным фильтрам\nничего не найдено"
         } else {
             "пока нет публикаций\nстаньте первым!"
+        }
+    }
+
+    /** Добавляет/убирает публикацию в избранном (сердечко на карточке). */
+    private fun toggleFavorite(post: Post) {
+        viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                FavoritesRepository.setFavorite(
+                    post.id,
+                    favorite = post.id !in favoriteIds
+                )
+            } catch (error: Exception) {
+                if (_binding != null) {
+                    Toast.makeText(
+                        requireContext(),
+                        FirebaseErrorMapper.message(error),
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
         }
     }
 

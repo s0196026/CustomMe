@@ -116,7 +116,7 @@
                 android:layout_marginTop="4dp"
                 android:textColor="#555555"
                 android:textSize="14sp"
-                tools:text="принимают: одежда, обувь" />
+                tools:text="категории: Приём одежды, Благотворительные организации" />
 
             <TextView
                 android:id="@+id/tvPointHours"

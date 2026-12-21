@@ -101,18 +101,23 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="14dp"
+                    android:background="?attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:focusable="true"
                     android:letterSpacing="0.08"
+                    android:padding="4dp"
                     android:textColor="@color/green_text"
                     android:textSize="20sp"
                     android:textStyle="bold" />
 
-                <TextView
-                    android:id="@+id/tvTags"
+                <!-- Ярлыки публикации: каждый — отдельный чип,
+                     нажатие открывает список публикаций с этим ярлыком -->
+                <com.google.android.material.chip.ChipGroup
+                    android:id="@+id/chipGroupTags"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:textColor="@color/text_primary"
-                    android:textSize="14sp" />
+                    android:layout_marginTop="4dp"
+                    android:visibility="gone" />
 
                 <FrameLayout
                     android:id="@+id/imagesContainer"

@@ -88,6 +88,9 @@ dependencies {
     // Coil
     implementation(libs.coil)
 
+    // EXIF-ориентация фото (чтобы загруженные картинки не поворачивались)
+    implementation(libs.androidx.exifinterface)
+
     // Firebase (BOM — единая версия)
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.auth)
@@ -97,4 +100,5 @@ dependencies {
 
     // Maps — Yandex MapKit (карта пунктов приёма)
     implementation(libs.yandex.mapkit)
+
 }

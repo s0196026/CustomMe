@@ -44,14 +44,14 @@
         tools:text="1/3"
         tools:visibility="visible" />
 
-    <!-- Иконка сердечка (сохранения) -->
+    <!-- Иконка сердечка (избранное) -->
     <ImageView
         android:id="@+id/btnHeart"
         android:layout_width="28dp"
         android:layout_height="28dp"
         android:layout_margin="8dp"
-        android:src="@android:drawable/btn_star"
-        app:tint="#FFFFFF"
+        android:src="@drawable/ic_heart"
+        android:contentDescription="избранное"
         app:layout_constraintBottom_toBottomOf="@id/cardImage"
         app:layout_constraintEnd_toEndOf="@id/cardImage" />
 

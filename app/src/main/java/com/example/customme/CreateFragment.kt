@@ -1,7 +1,10 @@
 package com.example.customme
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
@@ -37,6 +40,9 @@ class CreateFragment : Fragment(R.layout.fragment_create) {
     private lateinit var imagesAdapter: PostImagesAdapter
     private lateinit var pickImages: ActivityResultLauncher<PickVisualMediaRequest>
 
+    /** Запрос разрешения на доступ к галерее при первом открытии. */
+    private lateinit var requestGalleryPermission: ActivityResultLauncher<String>
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         postId = arguments?.getString(ARG_POST_ID)?.takeIf { it.isNotBlank() }
@@ -45,6 +51,23 @@ class CreateFragment : Fragment(R.layout.fragment_create) {
             ActivityResultContracts.PickMultipleVisualMedia(MAX_IMAGES)
         ) { uris ->
             addSelectedImages(uris)
+        }
+
+        requestGalleryPermission = registerForActivityResult(
+            ActivityResultContracts.RequestPermission()
+        ) { granted ->
+            if (granted) {
+                launchImagePicker()
+            } else {
+                // Фрагмент мог быть откреплён, пока шёл системный диалог.
+                context?.let {
+                    Toast.makeText(
+                        it,
+                        "Без доступа к галерее выбрать фотографии нельзя",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
         }
     }
 
@@ -154,12 +177,54 @@ class CreateFragment : Fragment(R.layout.fragment_create) {
                 return@setOnClickListener
             }
 
-            pickImages.launch(
-                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-            )
+            // Первое открытие галереи — спрашиваем разрешение;
+            // после выдачи (и при повторных открытиях) сразу показываем выбор фото.
+            if (hasGalleryAccess()) {
+                launchImagePicker()
+            } else {
+                requestGalleryPermission.launch(galleryPermission())
+            }
         }
 
         binding.btnSave.setOnClickListener { savePost() }
+    }
+
+    private fun launchImagePicker() {
+        pickImages.launch(
+            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+        )
+    }
+
+    /**
+     * Разрешение на чтение галереи: с Android 13 (API 33) — медиафайлы,
+     * на более ранних версиях — внешнее хранилище.
+     */
+    private fun galleryPermission(): String =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            Manifest.permission.READ_MEDIA_IMAGES
+        } else {
+            Manifest.permission.READ_EXTERNAL_STORAGE
+        }
+
+    /**
+     * Есть ли доступ к галерее. На Android 14+ пользователь может разрешить
+     * доступ только к выбранным фото («Часть фото») — такой частичный доступ
+     * тоже считаем выданным, чтобы не запрашивать разрешение заново.
+     */
+    private fun hasGalleryAccess(): Boolean {
+        val currentContext = context ?: return false
+
+        if (ContextCompat.checkSelfPermission(currentContext, galleryPermission()) ==
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            return true
+        }
+
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+            ContextCompat.checkSelfPermission(
+                currentContext,
+                Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
+            ) == PackageManager.PERMISSION_GRANTED
     }
 
     private fun addSelectedImages(uris: List<Uri>) {

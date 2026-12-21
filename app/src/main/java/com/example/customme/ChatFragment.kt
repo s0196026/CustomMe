@@ -16,10 +16,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/**
- * Экран переписки: сообщения в пузырях + поле ввода.
- * Открывается из списка чатов или кнопки «написать» в профиле другого пользователя.
- */
 class ChatFragment : Fragment(R.layout.fragment_chat) {
 
     private var _binding: FragmentChatBinding? = null
@@ -30,17 +26,10 @@ class ChatFragment : Fragment(R.layout.fragment_chat) {
 
     private lateinit var adapter: MessagesAdapter
 
-    /** Сколько сообщений уже отрисовано — чтобы скроллить только при новых. */
     private var lastMessageCount = 0
 
-    /** Сообщения, пришедшие от слушателя Firestore. */
     private var serverMessages: List<Message> = emptyList()
 
-    /**
-     * Отправленные с этого экрана, но ещё не подтверждённые слушателем.
-     * Показываем их сразу после отправки, а при приходе серверной копии
-     * убираем по id — сообщение не дублируется.
-     */
     private val pendingMessages = mutableListOf<Message>()
 
     override fun onCreate(savedInstanceState: Bundle?) {

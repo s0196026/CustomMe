@@ -14,7 +14,8 @@ class PostAdapter(
     private val onPostClick: (Post) -> Unit = {},
     private val onMenuClick: (Post) -> Unit = onPostClick,
     private val onFiltersClick: () -> Unit = {},
-    private val onDropOffPointsClick: () -> Unit = {}
+    private val onDropOffPointsClick: () -> Unit = {},
+    private val onFavoriteClick: (Post) -> Unit = {}
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
     private val typeFilters = 0
@@ -22,6 +23,9 @@ class PostAdapter(
 
     private var posts: List<Post> = emptyList()
     private var filtersCount: Int = 0
+
+    /** id избранных публикаций — для заливки сердечка. */
+    private var favoriteIds: Set<String> = emptySet()
 
     private val headerCount: Int
         get() = if (showFilters) 1 else 0
@@ -47,6 +51,14 @@ class PostAdapter(
         if (showFilters && hasObservers()) {
             notifyItemChanged(0)
         }
+    }
+
+    /** Обновляет множество избранных публикаций (заливка сердечек). */
+    fun setFavoriteIds(ids: Set<String>) {
+        if (favoriteIds == ids) return
+
+        favoriteIds = ids
+        notifyDataSetChanged()
     }
 
     override fun getItemViewType(position: Int): Int {
@@ -118,7 +130,15 @@ class PostAdapter(
 
             root.setOnClickListener { onPostClick(post) }
             btnMore.setOnClickListener { onMenuClick(post) }
-            btnHeart.setOnClickListener { onPostClick(post) }
+
+            // Сердечко: пустое — не в избранном, залитое — в избранном.
+            val isFavorite = post.id in favoriteIds
+            btnHeart.setImageResource(
+                if (isFavorite) R.drawable.ic_heart_f else R.drawable.ic_heart
+            )
+            btnHeart.contentDescription =
+                if (isFavorite) "убрать из избранного" else "добавить в избранное"
+            btnHeart.setOnClickListener { onFavoriteClick(post) }
         }
     }
 

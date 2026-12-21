@@ -2,6 +2,7 @@ package com.example.customme
 
 import android.os.Bundle
 import android.view.View
+import android.widget.Toast
 import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
 import androidx.fragment.app.Fragment
@@ -11,6 +12,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.GridLayoutManager
 import com.example.customme.databinding.FragmentSearchBinding
 import com.google.firebase.auth.FirebaseAuth
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 /**
@@ -28,6 +30,9 @@ class SearchFragment : Fragment(R.layout.fragment_search) {
     private var query: String = ""
     private var filter = PostFilter()
 
+    /** id избранных публикаций текущего пользователя. */
+    private var favoriteIds: Set<String> = emptySet()
+
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         _binding = FragmentSearchBinding.bind(view)
@@ -37,7 +42,8 @@ class SearchFragment : Fragment(R.layout.fragment_search) {
             // В результатах поиска сложность не показываем.
             showComplexity = false,
             onPostClick = { post -> openPost(post) },
-            onMenuClick = { post -> openPostMenu(post) }
+            onMenuClick = { post -> openPostMenu(post) },
+            onFavoriteClick = { post -> toggleFavorite(post) }
         )
 
         binding.rvResults.layoutManager = GridLayoutManager(requireContext(), 2)
@@ -70,10 +76,18 @@ class SearchFragment : Fragment(R.layout.fragment_search) {
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 try {
-                    PostRepository.observeFeed().collect { posts ->
+                    // Результаты поиска тоже без публикаций заблокированных авторов.
+                    combine(
+                        PostRepository.observeFeed(),
+                        UserRepository.observeBlockedIds(),
+                        FavoritesRepository.observeFavoriteIds()
+                    ) { posts, blockedIds, favorites ->
+                        posts.filter { post -> post.authorId !in blockedIds } to favorites
+                    }.collect { (posts, favorites) ->
                         if (_binding == null) return@collect
 
                         allPosts = posts
+                        favoriteIds = favorites
                         binding.progress.isVisible = false
                         render()
                     }
@@ -96,6 +110,7 @@ class SearchFragment : Fragment(R.layout.fragment_search) {
         if (_binding == null) return
 
         val found = filter.apply(searchIn(allPosts, query))
+        adapter.setFavoriteIds(favoriteIds)
         adapter.submitList(found)
 
         binding.tvEmpty.isVisible = found.isEmpty()
@@ -130,6 +145,26 @@ class SearchFragment : Fragment(R.layout.fragment_search) {
             PostDetailFragment.newInstance(post.id),
             addToBackStack = true
         )
+    }
+
+    /** Добавляет/убирает публикацию в избранном (сердечко на карточке). */
+    private fun toggleFavorite(post: Post) {
+        viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                FavoritesRepository.setFavorite(
+                    post.id,
+                    favorite = post.id !in favoriteIds
+                )
+            } catch (error: Exception) {
+                if (_binding != null) {
+                    Toast.makeText(
+                        requireContext(),
+                        FirebaseErrorMapper.message(error),
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }
     }
 
     private fun openPostMenu(post: Post) {

@@ -10,7 +10,7 @@ object ProfileSettings {
 
     fun showLogoutDialog(fragment: Fragment) {
         MaterialAlertDialogBuilder(fragment.requireContext())
-            .setTitle("Настройки")
+            .setTitle("Выход из аккаунта")
             .setMessage("Выйти из аккаунта?")
             .setNegativeButton("Отмена", null)
             .setPositiveButton("Выйти") { _, _ -> logout(fragment) }

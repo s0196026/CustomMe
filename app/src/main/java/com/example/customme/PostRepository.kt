@@ -3,8 +3,11 @@ package com.example.customme
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
 import android.net.Uri
+import androidx.exifinterface.media.ExifInterface
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FieldPath
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
 import kotlinx.coroutines.Dispatchers
@@ -20,6 +23,9 @@ object PostRepository {
     private const val COLLECTION = "posts"
     private const val MAX_IMAGE_SIDE = 1600
     private const val JPEG_QUALITY = 85
+
+    /** Лимит значений в одном `whereIn` (запросы дробим на куски такого размера). */
+    private const val WHERE_IN_LIMIT = 10
 
     private val firestore by lazy { FirebaseFirestore.getInstance() }
     private val posts by lazy { firestore.collection(COLLECTION) }
@@ -66,6 +72,25 @@ object PostRepository {
 
     suspend fun getPost(postId: String): Post? {
         return posts.document(postId).get().await().toObject(Post::class.java)
+    }
+
+    /**
+     * Публикации по списку id (экран избранного).
+     * `whereIn` ограничен по количеству значений — режем запрос на куски.
+     */
+    suspend fun getPostsByIds(ids: Collection<String>): List<Post> {
+        if (ids.isEmpty()) return emptyList()
+
+        return ids.distinct()
+            .chunked(WHERE_IN_LIMIT)
+            .flatMap { chunk ->
+                posts.whereIn(FieldPath.documentId(), chunk)
+                    .get()
+                    .await()
+                    .documents
+                    .mapNotNull { document -> document.toObject(Post::class.java) }
+            }
+            .sortedByDescending { post -> post.createdAt }
     }
 
     suspend fun createPost(
@@ -149,6 +174,8 @@ object PostRepository {
     }
 
     private fun compressImage(context: Context, uri: Uri): ByteArray {
+        val orientation = readOrientation(context, uri)
+
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         context.contentResolver.openInputStream(uri)?.use { stream ->
             BitmapFactory.decodeStream(stream, null, bounds)
@@ -189,13 +216,56 @@ object PostRepository {
             original
         }
 
-        val output = ByteArrayOutputStream()
-        bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, output)
+        // EXIF-ориентация теряется при перекодировании в JPEG — применяем её
+        // к битмапу вручную, иначе фото на сервере будет повёрнуто.
+        val oriented = rotateByOrientation(bitmap, orientation)
 
+        val output = ByteArrayOutputStream()
+        oriented.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, output)
+
+        if (oriented !== bitmap) oriented.recycle()
         if (bitmap !== original) bitmap.recycle()
         original.recycle()
 
         return output.toByteArray()
+    }
+
+    /** Ориентация из EXIF-метаданных выбранного изображения. */
+    private fun readOrientation(context: Context, uri: Uri): Int {
+        return runCatching {
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                ExifInterface(stream).getAttributeInt(
+                    ExifInterface.TAG_ORIENTATION,
+                    ExifInterface.ORIENTATION_NORMAL
+                )
+            }
+        }.getOrNull() ?: ExifInterface.ORIENTATION_NORMAL
+    }
+
+    /** Поворачивает/отражает битмап по EXIF-ориентации; при отсутствии возвращает оригинал. */
+    private fun rotateByOrientation(bitmap: Bitmap, orientation: Int): Bitmap {
+        val matrix = Matrix()
+
+        when (orientation) {
+            ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+            ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+            ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
+            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
+            ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
+            ExifInterface.ORIENTATION_TRANSPOSE -> {
+                matrix.postRotate(90f)
+                matrix.postScale(-1f, 1f)
+            }
+            ExifInterface.ORIENTATION_TRANSVERSE -> {
+                matrix.postRotate(270f)
+                matrix.postScale(-1f, 1f)
+            }
+            else -> return bitmap
+        }
+
+        return Bitmap.createBitmap(
+            bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true
+        )
     }
 
     private fun calculateInSampleSize(width: Int, height: Int, maxSide: Int): Int {
