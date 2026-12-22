@@ -376,7 +376,9 @@ class MapFragment : Fragment(R.layout.fragment_map) {
         }
 
         if (geoObjects.isEmpty()) {
-            Toast.makeText(context ?: return, "пункты приёма не найдены", Toast.LENGTH_SHORT).show()
+            // Метки из файла DropOffPoints на карте есть всегда — тост о «не найденных»
+            // пунктах вводил бы в заблуждение, пишем только в лог.
+            Log.i(TAG, "поиск «$SEARCH_QUERY» не дал организаций в районе ${response.metadata.boundingBox}")
             return
         }
 

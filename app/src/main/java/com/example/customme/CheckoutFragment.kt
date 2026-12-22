@@ -43,6 +43,17 @@ class CheckoutFragment : Fragment(R.layout.fragment_checkout) {
 
         binding.btnCreateOrder.setOnClickListener { createOrder() }
 
+        // Ошибка обязательного поля гаснет, как только пользователь начал вводить.
+        binding.etPickupPoint.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: android.text.Editable?) {
+                if (_binding != null && !s.isNullOrBlank()) {
+                    binding.tilPickupPoint.error = null
+                }
+            }
+        })
+
         setupList()
         loadPosts()
     }
