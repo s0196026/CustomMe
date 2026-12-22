@@ -32,6 +32,9 @@ class ChatFragment : Fragment(R.layout.fragment_chat) {
 
     private val pendingMessages = mutableListOf<Message>()
 
+    /** Есть ли блокировка с собеседником — тогда ввод в чате закрыт (Д-3). */
+    private var blocked = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         chatId = arguments?.getString(ARG_CHAT_ID)
@@ -67,7 +70,42 @@ class ChatFragment : Fragment(R.layout.fragment_chat) {
             binding.tvEmpty.text = "чат не найден"
         } else {
             loadMessages(id)
+            checkBlock(id)
         }
+    }
+
+    /**
+     * Проверяет блокировку между собеседниками в любую сторону (Д-3):
+     * при блокировке поле ввода и кнопка отправки отключаются —
+     * прочитать историю можно, писать нельзя.
+     */
+    private fun checkBlock(chatId: String) {
+        viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                val otherUid = ChatRepository.getOtherUid(chatId)
+                blocked = otherUid != null &&
+                    UserRepository.isBlockedBetween(otherUid)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                // Не смогли проверить — не блокируем чат зря, ошибку правил
+                // покажет сама отправка сообщения.
+                Log.w(TAG, "Не удалось проверить блокировку", error)
+                blocked = false
+            }
+
+            applyBlockState()
+        }
+    }
+
+    private fun applyBlockState() {
+        if (_binding == null) return
+
+        binding.etMessage.isEnabled = !blocked
+        binding.btnSend.isEnabled = !blocked
+        binding.etMessage.hint =
+            if (blocked) "переписка недоступна: пользователь заблокирован"
+            else "сообщение"
     }
 
     private fun loadMessages(chatId: String) {
@@ -129,6 +167,7 @@ class ChatFragment : Fragment(R.layout.fragment_chat) {
 
     private fun sendMessage() {
         val id = chatId ?: return
+        if (blocked) return
         val text = binding.etMessage.text?.toString().orEmpty().trim()
         if (text.isEmpty()) return
 

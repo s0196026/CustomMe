@@ -14,6 +14,7 @@ import com.example.customme.databinding.FragmentChatsBinding
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 /**
@@ -95,7 +96,15 @@ class ChatsFragment : Fragment(R.layout.fragment_chats) {
                 // обновлялся вживую, а не только после повторного открытия.
                 while (true) {
                     try {
-                        ChatRepository.observeChats(uid).collect { chats ->
+                        // Чаты с заблокированными пользователями не показываем (Д-3).
+                        combine(
+                            ChatRepository.observeChats(uid),
+                            UserRepository.observeBlockedIds()
+                        ) { chats, blockedIds ->
+                            chats.filter { chat ->
+                                chat.participants.none { it in blockedIds }
+                            }
+                        }.collect { chats ->
                             if (_binding == null) return@collect
 
                             binding.progress.isVisible = false

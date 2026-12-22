@@ -150,4 +150,16 @@ object ChatRepository {
             ?: user?.email?.substringBefore("@")
             ?: "пользователь"
     }
+
+    /** uid собеседника в чате [chatId] (второй участник пары). */
+    suspend fun getOtherUid(chatId: String): String? {
+        val uid = currentUid
+        val document = chats.document(chatId).get().await()
+
+        @Suppress("UNCHECKED_CAST")
+        val participants = document.get("participants") as? List<*>
+        return participants
+            ?.filterIsInstance<String>()
+            ?.firstOrNull { participant -> participant != uid }
+    }
 }

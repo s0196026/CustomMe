@@ -73,8 +73,13 @@ service cloud.firestore {
           return get(/databases/$(database)/documents/chats/$(chatId)).data;
         }
 
-        // Сообщения читает и отправляет только участник чата.
-        allow read, create: if signedIn()
+        // Чтение и создание разделены: при чтении request.resource
+        // недоступен, и общее условие запрещало загрузку истории (Д-1).
+        allow read: if signedIn()
+          && request.auth.uid in chat().participants;
+
+        // Сообщение может отправить только участник чата.
+        allow create: if signedIn()
           && request.auth.uid in chat().participants
           && request.resource.data.senderId == request.auth.uid
           && request.resource.data.text is string

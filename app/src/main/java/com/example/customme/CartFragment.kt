@@ -11,6 +11,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.example.customme.databinding.FragmentCartBinding
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -127,8 +128,13 @@ class CartFragment : Fragment(R.layout.fragment_cart) {
                             return@collect
                         }
 
+                        val myUid = FirebaseAuth.getInstance().currentUser?.uid
                         val posts = PostRepository.getPostsByIds(ids)
-                            .filter { post -> post.isListing }
+                            // Свои товары в корзине не показываем — их нельзя
+                            // заказать у самого себя (Д-4).
+                            .filter { post ->
+                                post.isListing && post.authorId != myUid
+                            }
                         if (_binding == null) return@collect
 
                         adapter.submitList(posts)

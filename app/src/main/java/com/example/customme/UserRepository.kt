@@ -93,4 +93,24 @@ object UserRepository {
 
         users.document(uid).update("blockedUsers", blocked - uidToRemove).await()
     }
+
+    /**
+     * Есть ли блокировка между текущим пользователем и [otherUid] в любую
+     * сторону: я его заблокировал или он меня. Нужно для чатов и комментариев —
+     * при взаимной блокировке переписка и ввод закрываются (Д-3).
+     */
+    suspend fun isBlockedBetween(otherUid: String): Boolean {
+        val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return false
+        if (otherUid.isBlank() || otherUid == uid) return false
+
+        @Suppress("UNCHECKED_CAST")
+        val mine = users.document(uid).get().await()
+            .get("blockedUsers") as? Map<String, String> ?: emptyMap()
+        if (otherUid in mine) return true
+
+        @Suppress("UNCHECKED_CAST")
+        val theirs = users.document(otherUid).get().await()
+            .get("blockedUsers") as? Map<String, String> ?: emptyMap()
+        return uid in theirs
+    }
 }

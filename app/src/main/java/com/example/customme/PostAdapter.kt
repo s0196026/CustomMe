@@ -8,6 +8,7 @@ import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
 import com.example.customme.databinding.ItemFiltersBinding
 import com.example.customme.databinding.ItemPostBinding
+import com.google.firebase.auth.FirebaseAuth
 
 class PostAdapter(
     private val showFilters: Boolean = true,
@@ -161,16 +162,25 @@ class PostAdapter(
             btnMore.setOnClickListener { onMenuClick(post) }
 
             if (post.isListing) {
-                // У объявления вместо сердечка — корзина.
-                val inCart = post.id in cartIds
-                btnHeart.setImageResource(
-                    if (inCart) R.drawable.ic_cart_f else R.drawable.ic_cart
-                )
-                btnHeart.contentDescription =
-                    if (inCart) "убрать из корзины" else "добавить в корзину"
-                btnHeart.setOnClickListener { onCartClick(post) }
+                // У своего объявления иконки корзины нет — свой товар
+                // в корзину не кладут (Д-4).
+                val isOwner = post.authorId ==
+                    FirebaseAuth.getInstance().currentUser?.uid
+                btnHeart.isVisible = !isOwner
+
+                if (!isOwner) {
+                    // У объявления вместо сердечка — корзина.
+                    val inCart = post.id in cartIds
+                    btnHeart.setImageResource(
+                        if (inCart) R.drawable.ic_cart_f else R.drawable.ic_cart
+                    )
+                    btnHeart.contentDescription =
+                        if (inCart) "убрать из корзины" else "добавить в корзину"
+                    btnHeart.setOnClickListener { onCartClick(post) }
+                }
             } else {
                 // Сердечко: пустое — не в избранном, залитое — в избранном.
+                btnHeart.isVisible = true
                 val isFavorite = post.id in favoriteIds
                 btnHeart.setImageResource(
                     if (isFavorite) R.drawable.ic_heart_f else R.drawable.ic_heart

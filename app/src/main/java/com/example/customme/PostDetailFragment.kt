@@ -33,6 +33,15 @@ class PostDetailFragment : Fragment(R.layout.fragment_post_detail) {
     /** id объявлений в корзине — для кнопки «добавить в корзину». */
     private var cartIds: Set<String> = emptySet()
 
+    /** Заблокированные текущим пользователем — фильтрация комментариев (Д-3). */
+    private var blockedIds: Set<String> = emptySet()
+
+    /**
+     * Заблокирован ли автор публикации в любую сторону — тогда ввод
+     * комментариев закрыт (Д-3).
+     */
+    private var commentsBlocked = false
+
     /**
      * id комментария, на который пришли из уведомления: после первой
      * отрисовки списка подсвечиваем его и прокручиваем к нему.
@@ -86,6 +95,28 @@ class PostDetailFragment : Fragment(R.layout.fragment_post_detail) {
 
         setupComments()
         observeCart()
+        observeBlocked()
+    }
+
+    /**
+     * Следит за списком заблокированных: комментарии заблокированных
+     * исчезают из списка живьём (Д-3).
+     */
+    private fun observeBlocked() {
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                try {
+                    UserRepository.observeBlockedIds().collect { ids ->
+                        blockedIds = ids
+                        if (_binding != null) renderComments(serverComments)
+                    }
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    Log.w(TAG, "Слушатель блокировок оборвался", error)
+                }
+            }
+        }
     }
 
     /** Следит за корзиной — обновляет текст кнопки у объявления. */
@@ -109,6 +140,10 @@ class PostDetailFragment : Fragment(R.layout.fragment_post_detail) {
     /** Кладёт/убирает объявление в корзине по кнопке в блоке цены. */
     private fun toggleCart() {
         val currentPost = post ?: return
+
+        // Свой товар в корзину не кладём (Д-4).
+        val uid = FirebaseAuth.getInstance().currentUser?.uid
+        if (currentPost.authorId == uid) return
 
         viewLifecycleOwner.lifecycleScope.launch {
             try {
@@ -158,6 +193,12 @@ class PostDetailFragment : Fragment(R.layout.fragment_post_detail) {
                     ?: throw IllegalStateException("Публикация не найдена")
 
                 post = loadedPost
+
+                // Блокировка с автором в любую сторону закрывает
+                // ввод комментариев (Д-3).
+                commentsBlocked =
+                    UserRepository.isBlockedBetween(loadedPost.authorId)
+
                 bindPost(loadedPost)
 
                 val isOwner = loadedPost.authorId ==
@@ -242,14 +283,18 @@ class PostDetailFragment : Fragment(R.layout.fragment_post_detail) {
         binding.tvDelivery.isVisible = isListing && post.delivery.isNotEmpty()
         binding.tvDelivery.text = "доставка: ${post.deliveryLabel}"
 
-        binding.btnAddToCart.isVisible = isListing
-        updateCartButton()
-
-        // У объявлений комментариев нет — прячем блок целиком.
+        // У объявлений комментариев нет — прячем блок целиком;
+        // блок ввода закрыт и при блокировке с автором (Д-3).
         binding.commentsDivider.isVisible = !isListing
         binding.tvCommentsTitle.isVisible = !isListing
-        binding.commentInputDivider.isVisible = !isListing
-        binding.commentInput.isVisible = !isListing
+        binding.commentInputDivider.isVisible = !isListing && !commentsBlocked
+        binding.commentInput.isVisible = !isListing && !commentsBlocked
+
+        // Свой товар нельзя положить в корзину (Д-4).
+        val uid = FirebaseAuth.getInstance().currentUser?.uid
+        binding.btnAddToCart.isVisible =
+            isListing && post.authorId != uid
+        updateCartButton()
 
         if (isListing) {
             // У публикаций эти два view управляет renderComments.
@@ -405,7 +450,9 @@ class PostDetailFragment : Fragment(R.layout.fragment_post_detail) {
             comments.any { it.id == pending.id }
         }
 
-        val visible = comments + pendingComments
+        // Комментарии заблокированных не показываем (Д-3).
+        val visible = (comments + pendingComments)
+            .filter { comment -> comment.authorId !in blockedIds }
         adapter.submitList(visible)
 
         binding.tvCommentsTitle.text = if (visible.isEmpty()) {
@@ -471,6 +518,7 @@ class PostDetailFragment : Fragment(R.layout.fragment_post_detail) {
 
     private fun sendComment() {
         val id = postId ?: return
+        if (commentsBlocked) return
         val text = binding.etComment.text?.toString().orEmpty().trim()
         if (text.isEmpty()) return
 
