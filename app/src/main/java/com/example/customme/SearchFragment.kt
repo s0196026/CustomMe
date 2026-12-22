@@ -33,6 +33,9 @@ class SearchFragment : Fragment(R.layout.fragment_search) {
     /** id избранных публикаций текущего пользователя. */
     private var favoriteIds: Set<String> = emptySet()
 
+    /** id объявлений в корзине текущего пользователя. */
+    private var cartIds: Set<String> = emptySet()
+
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         _binding = FragmentSearchBinding.bind(view)
@@ -43,7 +46,8 @@ class SearchFragment : Fragment(R.layout.fragment_search) {
             showComplexity = false,
             onPostClick = { post -> openPost(post) },
             onMenuClick = { post -> openPostMenu(post) },
-            onFavoriteClick = { post -> toggleFavorite(post) }
+            onFavoriteClick = { post -> toggleFavorite(post) },
+            onCartClick = { post -> toggleCart(post) }
         )
 
         binding.rvResults.layoutManager = GridLayoutManager(requireContext(), 2)
@@ -80,14 +84,20 @@ class SearchFragment : Fragment(R.layout.fragment_search) {
                     combine(
                         PostRepository.observeFeed(),
                         UserRepository.observeBlockedIds(),
-                        FavoritesRepository.observeFavoriteIds()
-                    ) { posts, blockedIds, favorites ->
-                        posts.filter { post -> post.authorId !in blockedIds } to favorites
-                    }.collect { (posts, favorites) ->
+                        FavoritesRepository.observeFavoriteIds(),
+                        CartRepository.observeCartIds()
+                    ) { posts, blockedIds, favorites, cart ->
+                        Triple(
+                            posts.filter { post -> post.authorId !in blockedIds },
+                            favorites,
+                            cart
+                        )
+                    }.collect { (posts, favorites, cart) ->
                         if (_binding == null) return@collect
 
                         allPosts = posts
                         favoriteIds = favorites
+                        cartIds = cart
                         binding.progress.isVisible = false
                         render()
                     }
@@ -111,6 +121,7 @@ class SearchFragment : Fragment(R.layout.fragment_search) {
 
         val found = filter.apply(searchIn(allPosts, query))
         adapter.setFavoriteIds(favoriteIds)
+        adapter.setCartIds(cartIds)
         adapter.submitList(found)
 
         binding.tvEmpty.isVisible = found.isEmpty()
@@ -155,6 +166,23 @@ class SearchFragment : Fragment(R.layout.fragment_search) {
                     post.id,
                     favorite = post.id !in favoriteIds
                 )
+            } catch (error: Exception) {
+                if (_binding != null) {
+                    Toast.makeText(
+                        requireContext(),
+                        FirebaseErrorMapper.message(error),
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }
+    }
+
+    /** Кладёт/убирает объявление в корзине (иконка корзины на карточке). */
+    private fun toggleCart(post: Post) {
+        viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                CartRepository.setInCart(post.id, inCart = post.id !in cartIds)
             } catch (error: Exception) {
                 if (_binding != null) {
                     Toast.makeText(

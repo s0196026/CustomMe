@@ -101,6 +101,56 @@ object PostRepository {
         complexity: String,
         imageUris: List<Uri>
     ): String {
+        return createDocument(
+            context = context,
+            title = title,
+            description = description,
+            tags = tags,
+            complexity = complexity,
+            imageUris = imageUris,
+            extra = emptyMap()
+        )
+    }
+
+    /** Объявление о продаже: публикация + поля цены, обоснования, торга и доставки. */
+    suspend fun createListing(
+        context: Context,
+        title: String,
+        description: String,
+        tags: List<String>,
+        complexity: String,
+        imageUris: List<Uri>,
+        price: Double,
+        priceJustification: String,
+        bargaining: Boolean,
+        delivery: List<String>
+    ): String {
+        return createDocument(
+            context = context,
+            title = title,
+            description = description,
+            tags = tags,
+            complexity = complexity,
+            imageUris = imageUris,
+            extra = hashMapOf(
+                "type" to Post.TYPE_LISTING,
+                "price" to price,
+                "priceJustification" to priceJustification,
+                "bargaining" to bargaining,
+                "delivery" to delivery
+            )
+        )
+    }
+
+    private suspend fun createDocument(
+        context: Context,
+        title: String,
+        description: String,
+        tags: List<String>,
+        complexity: String,
+        imageUris: List<Uri>,
+        extra: Map<String, Any>
+    ): String {
         val user = FirebaseAuth.getInstance().currentUser
             ?: error("Пользователь не авторизован")
 
@@ -124,6 +174,7 @@ object PostRepository {
             "createdAt" to now,
             "updatedAt" to now
         )
+        data.putAll(extra)
 
         return posts.add(data).await().id
     }
@@ -137,7 +188,13 @@ object PostRepository {
         complexity: String,
         keptImageUrls: List<String>,
         newImageUris: List<Uri>,
-        removedImageUrls: List<String>
+        removedImageUrls: List<String>,
+        // Поля объявления: заполняются при редактировании объявлений,
+        // для обычных публикаций игнорируются.
+        price: Double? = null,
+        priceJustification: String = "",
+        bargaining: Boolean = false,
+        delivery: List<String> = emptyList()
     ) {
         val user = FirebaseAuth.getInstance().currentUser
             ?: error("Пользователь не авторизован")
@@ -154,6 +211,13 @@ object PostRepository {
             "imageUrls" to (keptImageUrls + uploadedUrls),
             "updatedAt" to System.currentTimeMillis()
         )
+
+        if (post.isListing) {
+            data["price"] = price ?: error("Укажите цену")
+            data["priceJustification"] = priceJustification
+            data["bargaining"] = bargaining
+            data["delivery"] = delivery
+        }
 
         posts.document(post.id).update(data).await()
 

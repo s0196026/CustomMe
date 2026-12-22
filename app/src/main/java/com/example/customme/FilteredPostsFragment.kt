@@ -33,6 +33,9 @@ class FilteredPostsFragment : Fragment(R.layout.fragment_filtered_posts) {
     /** id избранных — для заливки сердечек и переключения по тапу. */
     private var favoriteIds: Set<String> = emptySet()
 
+    /** id объявлений в корзине — для состояния иконки корзины. */
+    private var cartIds: Set<String> = emptySet()
+
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         _binding = FragmentFilteredPostsBinding.bind(view)
@@ -64,7 +67,8 @@ class FilteredPostsFragment : Fragment(R.layout.fragment_filtered_posts) {
             showFilters = false,
             onPostClick = { post -> openPost(post) },
             onMenuClick = { post -> openPost(post) },
-            onFavoriteClick = { post -> toggleFavorite(post) }
+            onFavoriteClick = { post -> toggleFavorite(post) },
+            onCartClick = { post -> toggleCart(post) }
         )
 
         binding.rvPosts.layoutManager = GridLayoutManager(requireContext(), 2)
@@ -81,13 +85,16 @@ class FilteredPostsFragment : Fragment(R.layout.fragment_filtered_posts) {
                 try {
                     combine(
                         PostRepository.observeFeed(),
-                        FavoritesRepository.observeFavoriteIds()
-                    ) { posts, ids -> posts to ids }
-                        .collect { (posts, ids) ->
+                        FavoritesRepository.observeFavoriteIds(),
+                        CartRepository.observeCartIds()
+                    ) { posts, ids, cart -> Triple(posts, ids, cart) }
+                        .collect { (posts, ids, cart) ->
                             if (_binding == null) return@collect
 
                             favoriteIds = ids
+                            cartIds = cart
                             adapter.setFavoriteIds(ids)
+                            adapter.setCartIds(cart)
 
                             val filtered = posts.filter { post ->
                                 if (tag != null) {
@@ -118,6 +125,23 @@ class FilteredPostsFragment : Fragment(R.layout.fragment_filtered_posts) {
         viewLifecycleOwner.lifecycleScope.launch {
             try {
                 FavoritesRepository.setFavorite(post.id, favorite = post.id !in favoriteIds)
+            } catch (error: Exception) {
+                if (_binding != null) {
+                    Toast.makeText(
+                        requireContext(),
+                        FirebaseErrorMapper.message(error),
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }
+    }
+
+    /** Корзина: кладёт или убирает объявление. */
+    private fun toggleCart(post: Post) {
+        viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                CartRepository.setInCart(post.id, inCart = post.id !in cartIds)
             } catch (error: Exception) {
                 if (_binding != null) {
                     Toast.makeText(

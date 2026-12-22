@@ -155,20 +155,26 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
                 addToBackStack = true
             )
         }
-        binding.btnBoxes.setOnClickListener { showComingSoon("Ящики") }
+        binding.btnBoxes.setOnClickListener {
+            (activity as? MainActivity)?.openFragment(
+                FavoritesFragment(),
+                addToBackStack = true
+            )
+        }
         binding.btnNotifications.setOnClickListener {
             (activity as? MainActivity)?.openFragment(
                 NotificationsFragment(),
                 addToBackStack = true
             )
         }
-        binding.btnCart.setOnClickListener { showComingSoon("Корзина") }
+        binding.btnCart.setOnClickListener {
+            (activity as? MainActivity)?.openFragment(
+                CartFragment(),
+                addToBackStack = true
+            )
+        }
         // «Настройки» — текущий экран, повторное нажатие ничего не делает.
         binding.btnSettings.setOnClickListener { }
-    }
-
-    private fun showComingSoon(section: String) {
-        Toast.makeText(requireContext(), "$section — в разработке", Toast.LENGTH_SHORT).show()
     }
 
     companion object {

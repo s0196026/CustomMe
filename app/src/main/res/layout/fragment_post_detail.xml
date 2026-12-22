@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/white"
@@ -39,6 +40,7 @@
                     android:src="@drawable/ic_arrowleft" />
 
                 <TextView
+                    android:id="@+id/tvHeaderTitle"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="12dp"
@@ -95,6 +97,69 @@
                     android:layout_marginTop="2dp"
                     android:textColor="#999999"
                     android:textSize="12sp" />
+
+                <!-- Поля объявления: цена, обоснование, торг, доставка, корзина -->
+                <TextView
+                    android:id="@+id/tvPrice"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:textColor="@color/green_text"
+                    android:textSize="24sp"
+                    android:textStyle="bold"
+                    android:visibility="gone"
+                    tools:text="1 500 ₽"
+                    tools:visibility="visible" />
+
+                <TextView
+                    android:id="@+id/tvPriceJustification"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:lineSpacingExtra="2dp"
+                    android:textColor="#757575"
+                    android:textSize="13sp"
+                    android:visibility="gone"
+                    tools:text="цена указана с учётом состояния"
+                    tools:visibility="visible" />
+
+                <TextView
+                    android:id="@+id/tvBargaining"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:text="торг уместен"
+                    android:textColor="@color/green_text"
+                    android:textSize="13sp"
+                    android:textStyle="bold"
+                    android:visibility="gone"
+                    tools:visibility="visible" />
+
+                <TextView
+                    android:id="@+id/tvDelivery"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:textColor="#757575"
+                    android:textSize="13sp"
+                    android:visibility="gone"
+                    tools:text="доставка: СДЕК, Почта России"
+                    tools:visibility="visible" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnAddToCart"
+                    android:layout_width="match_parent"
+                    android:layout_height="46dp"
+                    android:layout_marginTop="14dp"
+                    android:backgroundTint="@color/green_dark"
+                    android:text="добавить в корзину"
+                    android:textAllCaps="false"
+                    android:textColor="@color/white"
+                    android:textSize="15sp"
+                    android:textStyle="bold"
+                    android:visibility="gone"
+                    app:cornerRadius="23dp"
+                    tools:visibility="visible" />
 
                 <TextView
                     android:id="@+id/tvComplexity"
@@ -183,8 +248,9 @@
                     app:indicatorSize="28dp"
                     app:trackThickness="3dp" />
 
-                <!-- Комментарии под публикацией -->
+                <!-- Комментарии под публикацией (у объявлений скрыты) -->
                 <View
+                    android:id="@+id/commentsDivider"
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
                     android:layout_marginTop="24dp"
@@ -221,13 +287,15 @@
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
 
-    <!-- Ввод комментария: закреплён внизу экрана -->
+    <!-- Ввод комментария: закреплён внизу экрана (у объявлений скрыт) -->
     <View
+        android:id="@+id/commentInputDivider"
         android:layout_width="match_parent"
         android:layout_height="1dp"
         android:background="#E0E0E0" />
 
     <LinearLayout
+        android:id="@+id/commentInput"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"

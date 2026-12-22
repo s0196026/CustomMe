@@ -39,8 +39,47 @@
             android:textStyle="bold" />
     </LinearLayout>
 
+    <!-- Список чатов (нижний отступ — под парящее меню) -->
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/rvChats"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:clipToPadding="false"
+        android:padding="8dp"
+        android:paddingBottom="96dp"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/chatsHeader" />
+
+    <TextView
+        android:id="@+id/tvEmpty"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:padding="32dp"
+        android:text="у вас пока нет чатов"
+        android:textColor="#757575"
+        android:textSize="15sp"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/chatsHeader" />
+
+    <com.google.android.material.progressindicator.CircularProgressIndicator
+        android:id="@+id/progress"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:indeterminateTint="@color/green_dark"
+        android:visibility="gone"
+        app:indicatorSize="36dp"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/chatsHeader"
+        app:trackThickness="4dp" />
+
     <!-- Меню профиля: та же позиция и дизайн, что на экране профиля —
-         парящая панель внизу; активный раздел «сообщения» (иконка заполнена) -->
+         парящая панель внизу; активный раздел «сообщения» (иконка заполнена).
+         Объявляется последним — панель должна быть поверх списка,
+         иначе список перехватывает нажатия по иконкам меню. -->
     <LinearLayout
         android:id="@+id/menuProfile"
         android:layout_width="wrap_content"
@@ -120,42 +159,5 @@
             android:src="@drawable/ic_settings"
             app:tint="@color/white" />
     </LinearLayout>
-
-    <!-- Список чатов (нижний отступ — под парящее меню) -->
-    <androidx.recyclerview.widget.RecyclerView
-        android:id="@+id/rvChats"
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:clipToPadding="false"
-        android:padding="8dp"
-        android:paddingBottom="96dp"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/chatsHeader" />
-
-    <TextView
-        android:id="@+id/tvEmpty"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center"
-        android:padding="32dp"
-        android:text="у вас пока нет чатов"
-        android:textColor="#757575"
-        android:textSize="15sp"
-        android:visibility="gone"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/chatsHeader" />
-
-    <com.google.android.material.progressindicator.CircularProgressIndicator
-        android:id="@+id/progress"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:indeterminateTint="@color/green_dark"
-        android:visibility="gone"
-        app:indicatorSize="36dp"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/chatsHeader"
-        app:trackThickness="4dp" />
 
 </androidx.constraintlayout.widget.ConstraintLayout>

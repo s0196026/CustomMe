@@ -27,6 +27,9 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
     /** id избранных публикаций текущего пользователя. */
     private var favoriteIds: Set<String> = emptySet()
 
+    /** id объявлений в корзине текущего пользователя. */
+    private var cartIds: Set<String> = emptySet()
+
     /** Текущие фильтры ленты. */
     private var filter = PostFilter()
 
@@ -42,7 +45,8 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
             onMenuClick = { post -> openPostMenu(post) },
             onFiltersClick = { openFilters() },
             onDropOffPointsClick = { openDropOffPoints() },
-            onFavoriteClick = { post -> toggleFavorite(post) }
+            onFavoriteClick = { post -> toggleFavorite(post) },
+            onCartClick = { post -> toggleCart(post) }
         )
 
         val layoutManager = GridLayoutManager(requireContext(), 2)
@@ -84,18 +88,22 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
                 try {
                     // Лента + список блокировок: публикации заблокированных
                     // авторов не показываем (обновляется живьём при блокировке).
-                    // + избранное — для заливки сердечек.
+                    // + избранное и корзина — для заливки сердечек и иконок корзины.
                     combine(
                         PostRepository.observeFeed(),
                         UserRepository.observeBlockedIds(),
-                        FavoritesRepository.observeFavoriteIds()
-                    ) { posts, blockedIds, favoriteIds ->
-                        posts.filter { post -> post.authorId !in blockedIds } to favoriteIds
-                    }.collect { (posts, favorites) ->
+                        FavoritesRepository.observeFavoriteIds(),
+                        CartRepository.observeCartIds()
+                    ) { posts, blockedIds, favoriteIds, cartIds ->
+                        posts.filter { post -> post.authorId !in blockedIds } to
+                            (favoriteIds to cartIds)
+                    }.collect { (posts, states) ->
                         if (_binding == null) return@collect
 
+                        val (favorites, cart) = states
                         allPosts = posts
                         favoriteIds = favorites
+                        cartIds = cart
                         render()
                     }
                 } catch (error: Exception) {
@@ -119,6 +127,7 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
 
         val visiblePosts = filter.apply(allPosts)
         adapter.setFavoriteIds(favoriteIds)
+        adapter.setCartIds(cartIds)
         adapter.submitList(visiblePosts)
         adapter.setFiltersCount(filter.activeCount)
 
@@ -138,6 +147,23 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
                     post.id,
                     favorite = post.id !in favoriteIds
                 )
+            } catch (error: Exception) {
+                if (_binding != null) {
+                    Toast.makeText(
+                        requireContext(),
+                        FirebaseErrorMapper.message(error),
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }
+    }
+
+    /** Кладёт/убирает объявление в корзине (иконка корзины на карточке). */
+    private fun toggleCart(post: Post) {
+        viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                CartRepository.setInCart(post.id, inCart = post.id !in cartIds)
             } catch (error: Exception) {
                 if (_binding != null) {
                     Toast.makeText(

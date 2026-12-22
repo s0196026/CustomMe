@@ -60,24 +60,30 @@ class ChatsFragment : Fragment(R.layout.fragment_chats) {
         // Уже на экране сообщений — раздел активен (иконка заполнена).
         binding.btnMessages.setOnClickListener { }
 
-        binding.btnBoxes.setOnClickListener { showComingSoon("Ящики") }
+        binding.btnBoxes.setOnClickListener {
+            (activity as? MainActivity)?.openFragment(
+                FavoritesFragment(),
+                addToBackStack = true
+            )
+        }
         binding.btnNotifications.setOnClickListener {
             (activity as? MainActivity)?.openFragment(
                 NotificationsFragment(),
                 addToBackStack = true
             )
         }
-        binding.btnCart.setOnClickListener { showComingSoon("Корзина") }
+        binding.btnCart.setOnClickListener {
+            (activity as? MainActivity)?.openFragment(
+                CartFragment(),
+                addToBackStack = true
+            )
+        }
         binding.btnSettings.setOnClickListener {
             (activity as? MainActivity)?.openFragment(
                 SettingsFragment(),
                 addToBackStack = true
             )
         }
-    }
-
-    private fun showComingSoon(section: String) {
-        Toast.makeText(requireContext(), "$section: раздел в разработке", Toast.LENGTH_SHORT).show()
     }
 
     private fun loadChats(uid: String) {

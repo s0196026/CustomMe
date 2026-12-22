@@ -44,6 +44,26 @@
         tools:text="1/3"
         tools:visibility="visible" />
 
+    <!-- Цена объявления: левый нижний угол картинки -->
+    <TextView
+        android:id="@+id/tvPrice"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_margin="8dp"
+        android:background="@drawable/bg_image_counter"
+        android:paddingStart="8dp"
+        android:paddingTop="3dp"
+        android:paddingEnd="8dp"
+        android:paddingBottom="3dp"
+        android:textColor="@color/white"
+        android:textSize="12sp"
+        android:textStyle="bold"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="@id/cardImage"
+        app:layout_constraintStart_toStartOf="@id/cardImage"
+        tools:text="1 500 ₽"
+        tools:visibility="visible" />
+
     <!-- Иконка сердечка (избранное) -->
     <ImageView
         android:id="@+id/btnHeart"

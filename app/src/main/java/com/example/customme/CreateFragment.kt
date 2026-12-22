@@ -33,8 +33,15 @@ class CreateFragment : Fragment(R.layout.fragment_create) {
     private var postId: String? = null
     private var originalPost: Post? = null
 
+    /** Редактируемый тип: публикация или объявление (при редактировании уточняется по посту). */
+    private var editorType: String = Post.TYPE_POST
+
     private val selectedTags = mutableListOf<String>()
     private lateinit var tagsAdapter: ArrayAdapter<String>
+
+    /** Выбранные способы доставки — множественный выбор из выпадающего списка. */
+    private val selectedDeliveries = mutableSetOf<String>()
+    private lateinit var deliveryAdapter: ArrayAdapter<String>
 
     private val selectedImages = mutableListOf<EditorImage>()
     private lateinit var imagesAdapter: PostImagesAdapter
@@ -46,6 +53,7 @@ class CreateFragment : Fragment(R.layout.fragment_create) {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         postId = arguments?.getString(ARG_POST_ID)?.takeIf { it.isNotBlank() }
+        editorType = arguments?.getString(ARG_TYPE) ?: Post.TYPE_POST
 
         pickImages = registerForActivityResult(
             ActivityResultContracts.PickMultipleVisualMedia(MAX_IMAGES)
@@ -77,11 +85,28 @@ class CreateFragment : Fragment(R.layout.fragment_create) {
 
         setupComplexity()
         setupTags()
+        setupDelivery()
         setupImages()
         setupListeners()
+        applyEditorType()
 
         if (postId != null) {
             loadPost()
+        }
+    }
+
+    /** Заголовки и поля под тип редактора: публикация или объявление. */
+    private fun applyEditorType() {
+        val isListing = editorType == Post.TYPE_LISTING
+
+        binding.listingFields.isVisible = isListing
+
+        if (postId == null) {
+            binding.tvEditorTitle.text =
+                if (isListing) "новое объявление" else "новая публикация"
+            binding.tvEditorSubtitle.text =
+                if (isListing) "опишите товар, который продаёте" else "поделитесь своей кастомизацией"
+            binding.btnSave.text = "опубликовать"
         }
     }
 
@@ -121,6 +146,45 @@ class CreateFragment : Fragment(R.layout.fragment_create) {
         tagsAdapter.notifyDataSetChanged()
         renderTagChips()
     }
+
+    /**
+     * Способы доставки: выпадающий список с множественным выбором —
+     * нажатие переключает пункт (галочка), список остаётся открытым,
+     * а в поле выводятся все выбранные через запятую.
+     */
+    private fun setupDelivery() {
+        deliveryAdapter = DeliveryAdapter(requireContext())
+        binding.etDelivery.setAdapter(deliveryAdapter)
+
+        binding.etDelivery.setOnClickListener { binding.etDelivery.showDropDown() }
+        binding.etDelivery.setOnItemClickListener { _, _, position, _ ->
+            val option = deliveryAdapter.getItem(position) ?: return@setOnItemClickListener
+
+            if (!selectedDeliveries.remove(option)) {
+                selectedDeliveries.add(option)
+            }
+            deliveryAdapter.notifyDataSetChanged()
+
+            // setText внутри post — иначе AutoCompleteTextView перезапишет
+            // поле выбранным пунктом после вызова слушателя.
+            binding.etDelivery.post {
+                if (_binding == null) return@post
+                syncDeliveryText()
+                binding.etDelivery.showDropDown()
+            }
+        }
+
+        syncDeliveryText()
+    }
+
+    /** Выводит выбранные способы доставки в поле через запятую. */
+    private fun syncDeliveryText() {
+        binding.etDelivery.setText(chosenDeliveries().joinToString(", "), false)
+    }
+
+    /** Выбранные способы доставки — в порядке [Post.DELIVERY_OPTIONS]. */
+    private fun chosenDeliveries(): List<String> =
+        Post.DELIVERY_OPTIONS.filter { option -> option in selectedDeliveries }
 
     private fun renderTagChips() {
         binding.chipGroupTags.removeAllViews()
@@ -270,6 +334,7 @@ class CreateFragment : Fragment(R.layout.fragment_create) {
                 }
 
                 originalPost = post
+                editorType = post.type
 
                 binding.etTitle.setText(post.title)
                 binding.etDescription.setText(post.description)
@@ -280,6 +345,24 @@ class CreateFragment : Fragment(R.layout.fragment_create) {
                     false
                 )
 
+                // Поля объявления: цена, обоснование, торг, доставка.
+                binding.listingFields.isVisible = post.isListing
+                if (post.isListing) {
+                    binding.etPrice.setText(
+                        post.price?.let { value ->
+                            if (value % 1.0 == 0.0) value.toLong().toString()
+                            else value.toString()
+                        } ?: ""
+                    )
+                    binding.etPriceJustification.setText(post.priceJustification)
+                    binding.cbBargaining.isChecked = post.bargaining
+
+                    selectedDeliveries.clear()
+                    selectedDeliveries.addAll(post.delivery)
+                    deliveryAdapter.notifyDataSetChanged()
+                    syncDeliveryText()
+                }
+
                 selectedTags.clear()
                 selectedTags.addAll(post.tags.distinct())
                 tagsAdapter.notifyDataSetChanged()
@@ -289,8 +372,10 @@ class CreateFragment : Fragment(R.layout.fragment_create) {
                 selectedImages.addAll(post.imageUrls.map { url -> EditorImage(url = url) })
                 imagesAdapter.submitList(selectedImages.toList())
 
-                binding.tvEditorTitle.text = "редактирование"
-                binding.tvEditorSubtitle.text = "измените публикацию и сохраните"
+                binding.tvEditorTitle.text =
+                    if (post.isListing) "редактирование объявления" else "редактирование"
+                binding.tvEditorSubtitle.text =
+                    if (post.isListing) "измените объявление и сохраните" else "измените публикацию и сохраните"
                 binding.btnSave.text = "сохранить изменения"
 
                 setLoading(false)
@@ -317,6 +402,28 @@ class CreateFragment : Fragment(R.layout.fragment_create) {
         }
         binding.tilComplexity.error = null
 
+        // Объявление: обязательная цена и поля доставки/торга.
+        val isListing = editorType == Post.TYPE_LISTING
+        var price: Double? = null
+        var priceJustification = ""
+        var bargaining = false
+        var delivery = emptyList<String>()
+
+        if (isListing) {
+            price = parsePrice()
+            if (price == null || price <= 0.0) {
+                binding.tilPrice.error = "Укажите цену"
+                binding.etPrice.requestFocus()
+                return
+            }
+            binding.tilPrice.error = null
+
+            priceJustification =
+                binding.etPriceJustification.text?.toString()?.trim().orEmpty()
+            bargaining = binding.cbBargaining.isChecked
+            delivery = chosenDeliveries()
+        }
+
         if (postId != null && originalPost == null) {
             showError("Публикация ещё не загружена")
             return
@@ -335,23 +442,45 @@ class CreateFragment : Fragment(R.layout.fragment_create) {
                 val post = originalPost
 
                 if (post == null) {
-                    PostRepository.createPost(
-                        context = requireContext(),
-                        title = title,
-                        description = description,
-                        tags = tags,
-                        complexity = complexity,
-                        imageUris = selectedImages.mapNotNull { it.uri }
-                    )
+                    if (isListing) {
+                        PostRepository.createListing(
+                            context = requireContext(),
+                            title = title,
+                            description = description,
+                            tags = tags,
+                            complexity = complexity,
+                            imageUris = selectedImages.mapNotNull { it.uri },
+                            price = price ?: 0.0,
+                            priceJustification = priceJustification,
+                            bargaining = bargaining,
+                            delivery = delivery
+                        )
 
-                    Toast.makeText(
-                        requireContext(),
-                        "Публикация добавлена",
-                        Toast.LENGTH_SHORT
-                    ).show()
+                        Toast.makeText(
+                            requireContext(),
+                            "Объявление добавлено",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    } else {
+                        PostRepository.createPost(
+                            context = requireContext(),
+                            title = title,
+                            description = description,
+                            tags = tags,
+                            complexity = complexity,
+                            imageUris = selectedImages.mapNotNull { it.uri }
+                        )
+
+                        Toast.makeText(
+                            requireContext(),
+                            "Публикация добавлена",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
 
                     setLoading(false)
-                    (activity as? MainActivity)?.showProfileTab()
+                    // Объявление публикуется — сразу открываем вкладку «товары».
+                    (activity as? MainActivity)?.showProfileTab(startGoods = isListing)
                 } else {
                     val keptImageUrls = selectedImages.mapNotNull { it.url }
                     val newImageUris = selectedImages.mapNotNull { it.uri }
@@ -366,23 +495,34 @@ class CreateFragment : Fragment(R.layout.fragment_create) {
                         complexity = complexity,
                         keptImageUrls = keptImageUrls,
                         newImageUris = newImageUris,
-                        removedImageUrls = removedImageUrls
+                        removedImageUrls = removedImageUrls,
+                        price = price,
+                        priceJustification = priceJustification,
+                        bargaining = bargaining,
+                        delivery = delivery
                     )
 
                     Toast.makeText(
                         requireContext(),
-                        "Публикация обновлена",
+                        if (post.isListing) "Объявление обновлено" else "Публикация обновлена",
                         Toast.LENGTH_SHORT
                     ).show()
 
                     setLoading(false)
-                    (activity as? MainActivity)?.showProfileTab()
+                    (activity as? MainActivity)?.showProfileTab(startGoods = post.isListing)
                 }
             } catch (error: Exception) {
                 setLoading(false)
                 showError(FirebaseErrorMapper.message(error))
             }
         }
+    }
+
+    /** Цена из поля ввода: запятая → точка; null, если не число. */
+    private fun parsePrice(): Double? {
+        val raw = binding.etPrice.text?.toString()?.trim().orEmpty()
+        if (raw.isEmpty()) return null
+        return raw.replace(',', '.').toDoubleOrNull()
     }
 
     private fun validateTitle(title: String): Boolean {
@@ -412,6 +552,15 @@ class CreateFragment : Fragment(R.layout.fragment_create) {
         binding.etTags.isEnabled = !loading
         binding.etComplexity.isEnabled = !loading
         binding.chipGroupTags.isEnabled = !loading
+
+        binding.listingFields.isEnabled = !loading
+        binding.tilPrice.isEnabled = !loading
+        binding.tilPriceJustification.isEnabled = !loading
+        binding.etPrice.isEnabled = !loading
+        binding.etPriceJustification.isEnabled = !loading
+        binding.cbBargaining.isEnabled = !loading
+        binding.tilDelivery.isEnabled = !loading
+        binding.etDelivery.isEnabled = !loading
     }
 
     private fun showError(message: String) {
@@ -441,6 +590,29 @@ class CreateFragment : Fragment(R.layout.fragment_create) {
         }
     }
 
+    /** Галочки у уже выбранных способов доставки в выпадающем списке. */
+    private inner class DeliveryAdapter(context: Context) : ArrayAdapter<String>(
+        context,
+        android.R.layout.simple_list_item_1,
+        Post.DELIVERY_OPTIONS
+    ) {
+        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+            val view = super.getView(position, convertView, parent)
+            val option = getItem(position).orEmpty()
+            (view as? TextView)?.text =
+                if (option in selectedDeliveries) "✓ $option" else option
+            return view
+        }
+
+        override fun getDropDownView(
+            position: Int,
+            convertView: View?,
+            parent: ViewGroup
+        ): View {
+            return getView(position, convertView, parent)
+        }
+    }
+
     override fun onDestroyView() {
         super.onDestroyView()
         _binding = null
@@ -448,12 +620,18 @@ class CreateFragment : Fragment(R.layout.fragment_create) {
 
     companion object {
         private const val ARG_POST_ID = "post_id"
+        private const val ARG_TYPE = "type"
         private const val MAX_IMAGES = 5
 
-        fun newInstance(postId: String? = null): CreateFragment {
+        /**
+         * @param postId редактируемая публикация; null — создание новой
+         * @param type [Post.TYPE_POST] или [Post.TYPE_LISTING] — что создаём
+         */
+        fun newInstance(postId: String? = null, type: String = Post.TYPE_POST): CreateFragment {
             return CreateFragment().apply {
                 arguments = Bundle().apply {
                     if (postId != null) putString(ARG_POST_ID, postId)
+                    putString(ARG_TYPE, type)
                 }
             }
         }

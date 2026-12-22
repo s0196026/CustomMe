@@ -145,17 +145,18 @@ class NotificationsFragment : Fragment(R.layout.fragment_notifications) {
         }
         // Уже на экране уведомлений — повторное нажатие ничего не делает.
         binding.btnNotifications.setOnClickListener { }
-        binding.btnCart.setOnClickListener { showComingSoon("Корзина") }
+        binding.btnCart.setOnClickListener {
+            (activity as? MainActivity)?.openFragment(
+                CartFragment(),
+                addToBackStack = true
+            )
+        }
         binding.btnSettings.setOnClickListener {
             (activity as? MainActivity)?.openFragment(
                 SettingsFragment(),
                 addToBackStack = true
             )
         }
-    }
-
-    private fun showComingSoon(section: String) {
-        Toast.makeText(requireContext(), "$section — в разработке", Toast.LENGTH_SHORT).show()
     }
 
     companion object {

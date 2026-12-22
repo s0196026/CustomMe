@@ -10,6 +10,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.GridLayoutManager
 import com.example.customme.databinding.FragmentFavoritesBinding
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 /**
@@ -28,6 +29,9 @@ class FavoritesFragment : Fragment(R.layout.fragment_favorites) {
 
     /** Текущие id избранного — для быстрого переключения без ожидания слушателя. */
     private var favoriteIds: Set<String> = emptySet()
+
+    /** id объявлений в корзине — для состояния иконки корзины. */
+    private var cartIds: Set<String> = emptySet()
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
@@ -60,7 +64,12 @@ class FavoritesFragment : Fragment(R.layout.fragment_favorites) {
                 addToBackStack = true
             )
         }
-        binding.btnCart.setOnClickListener { showComingSoon("Корзина") }
+        binding.btnCart.setOnClickListener {
+            (activity as? MainActivity)?.openFragment(
+                CartFragment(),
+                addToBackStack = true
+            )
+        }
 
         binding.btnSettings.setOnClickListener {
             (activity as? MainActivity)?.openFragment(
@@ -76,7 +85,8 @@ class FavoritesFragment : Fragment(R.layout.fragment_favorites) {
             onPostClick = { post -> openPost(post) },
             onMenuClick = { post -> openPost(post) },
             // Сердечко здесь убирает публикацию из избранного.
-            onFavoriteClick = { post -> toggleFavorite(post) }
+            onFavoriteClick = { post -> toggleFavorite(post) },
+            onCartClick = { post -> toggleCart(post) }
         )
 
         binding.rvFavorites.layoutManager = GridLayoutManager(requireContext(), 2)
@@ -87,11 +97,16 @@ class FavoritesFragment : Fragment(R.layout.fragment_favorites) {
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 try {
-                    FavoritesRepository.observeFavoriteIds().collect { ids ->
+                    combine(
+                        FavoritesRepository.observeFavoriteIds(),
+                        CartRepository.observeCartIds()
+                    ) { ids, cart -> ids to cart }.collect { (ids, cart) ->
                         if (_binding == null) return@collect
 
                         favoriteIds = ids
+                        cartIds = cart
                         adapter.setFavoriteIds(ids)
+                        adapter.setCartIds(cart)
 
                         if (ids.isEmpty()) {
                             adapter.submitList(emptyList())
@@ -134,15 +149,28 @@ class FavoritesFragment : Fragment(R.layout.fragment_favorites) {
         }
     }
 
+    /** Кладёт/убирает объявление в корзине (иконка корзины на карточке). */
+    private fun toggleCart(post: Post) {
+        viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                CartRepository.setInCart(post.id, inCart = post.id !in cartIds)
+            } catch (error: Exception) {
+                if (_binding != null) {
+                    Toast.makeText(
+                        requireContext(),
+                        FirebaseErrorMapper.message(error),
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }
+    }
+
     private fun openPost(post: Post) {
         (activity as? MainActivity)?.openFragment(
             PostDetailFragment.newInstance(post.id),
             addToBackStack = true
         )
-    }
-
-    private fun showComingSoon(section: String) {
-        Toast.makeText(requireContext(), "$section: раздел в разработке", Toast.LENGTH_SHORT).show()
     }
 
     override fun onDestroyView() {

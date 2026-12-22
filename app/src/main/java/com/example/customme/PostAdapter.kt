@@ -2,6 +2,7 @@ package com.example.customme
 
 import android.view.LayoutInflater
 import android.view.ViewGroup
+import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.core.view.isVisible
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
@@ -15,7 +16,9 @@ class PostAdapter(
     private val onMenuClick: (Post) -> Unit = onPostClick,
     private val onFiltersClick: () -> Unit = {},
     private val onDropOffPointsClick: () -> Unit = {},
-    private val onFavoriteClick: (Post) -> Unit = {}
+    private val onFavoriteClick: (Post) -> Unit = {},
+    /** Нажатие на иконку корзины у объявления (вместо сердечка). */
+    private val onCartClick: (Post) -> Unit = {}
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
     private val typeFilters = 0
@@ -26,6 +29,9 @@ class PostAdapter(
 
     /** id избранных публикаций — для заливки сердечка. */
     private var favoriteIds: Set<String> = emptySet()
+
+    /** id объявлений в корзине — для состояния иконки корзины. */
+    private var cartIds: Set<String> = emptySet()
 
     private val headerCount: Int
         get() = if (showFilters) 1 else 0
@@ -58,6 +64,14 @@ class PostAdapter(
         if (favoriteIds == ids) return
 
         favoriteIds = ids
+        notifyDataSetChanged()
+    }
+
+    /** Обновляет множество объявлений в корзине (состояние иконки корзины). */
+    fun setCartIds(ids: Set<String>) {
+        if (cartIds == ids) return
+
+        cartIds = ids
         notifyDataSetChanged()
     }
 
@@ -125,20 +139,46 @@ class PostAdapter(
             postImages.adapter = carouselAdapter
             postImages.setCurrentItem(0, false)
 
+            // Цена объявления — в левом нижнем углу картинки.
+            tvPrice.isVisible = post.isListing && post.priceLabel != null
+            tvPrice.text = post.priceLabel
+
+            // У объявления счётчик фото уходит наверх — чтобы не перекрывать цену.
+            val counterParams = tvImageCounter.layoutParams as ConstraintLayout.LayoutParams
+            if (post.isListing) {
+                counterParams.topToTop = cardImage.id
+                counterParams.bottomToBottom = ConstraintLayout.LayoutParams.UNSET
+            } else {
+                counterParams.topToTop = ConstraintLayout.LayoutParams.UNSET
+                counterParams.bottomToBottom = cardImage.id
+            }
+            tvImageCounter.layoutParams = counterParams
+
             tvImageCounter.isVisible = images.size > 1
             tvImageCounter.text = "1/${images.size}"
 
             root.setOnClickListener { onPostClick(post) }
             btnMore.setOnClickListener { onMenuClick(post) }
 
-            // Сердечко: пустое — не в избранном, залитое — в избранном.
-            val isFavorite = post.id in favoriteIds
-            btnHeart.setImageResource(
-                if (isFavorite) R.drawable.ic_heart_f else R.drawable.ic_heart
-            )
-            btnHeart.contentDescription =
-                if (isFavorite) "убрать из избранного" else "добавить в избранное"
-            btnHeart.setOnClickListener { onFavoriteClick(post) }
+            if (post.isListing) {
+                // У объявления вместо сердечка — корзина.
+                val inCart = post.id in cartIds
+                btnHeart.setImageResource(
+                    if (inCart) R.drawable.ic_cart_f else R.drawable.ic_cart
+                )
+                btnHeart.contentDescription =
+                    if (inCart) "убрать из корзины" else "добавить в корзину"
+                btnHeart.setOnClickListener { onCartClick(post) }
+            } else {
+                // Сердечко: пустое — не в избранном, залитое — в избранном.
+                val isFavorite = post.id in favoriteIds
+                btnHeart.setImageResource(
+                    if (isFavorite) R.drawable.ic_heart_f else R.drawable.ic_heart
+                )
+                btnHeart.contentDescription =
+                    if (isFavorite) "убрать из избранного" else "добавить в избранное"
+                btnHeart.setOnClickListener { onFavoriteClick(post) }
+            }
         }
     }
 

@@ -30,6 +30,9 @@ class PostDetailFragment : Fragment(R.layout.fragment_post_detail) {
     private var postId: String? = null
     private var post: Post? = null
 
+    /** id объявлений в корзине — для кнопки «добавить в корзину». */
+    private var cartIds: Set<String> = emptySet()
+
     /**
      * id комментария, на который пришли из уведомления: после первой
      * отрисовки списка подсвечиваем его и прокручиваем к нему.
@@ -67,6 +70,9 @@ class PostDetailFragment : Fragment(R.layout.fragment_post_detail) {
         // По имени автора переходим на его профиль.
         binding.tvAuthor.setOnClickListener { openAuthorProfile() }
 
+        // У объявления: кнопка корзины в блоке цены.
+        binding.btnAddToCart.setOnClickListener { toggleCart() }
+
         binding.imagesPager.registerOnPageChangeCallback(
             object : ViewPager2.OnPageChangeCallback() {
                 override fun onPageSelected(position: Int) {
@@ -79,6 +85,54 @@ class PostDetailFragment : Fragment(R.layout.fragment_post_detail) {
         )
 
         setupComments()
+        observeCart()
+    }
+
+    /** Следит за корзиной — обновляет текст кнопки у объявления. */
+    private fun observeCart() {
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                try {
+                    CartRepository.observeCartIds().collect { ids ->
+                        cartIds = ids
+                        if (_binding != null) updateCartButton()
+                    }
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    Log.w(TAG, "Слушатель корзины оборвался", error)
+                }
+            }
+        }
+    }
+
+    /** Кладёт/убирает объявление в корзине по кнопке в блоке цены. */
+    private fun toggleCart() {
+        val currentPost = post ?: return
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                CartRepository.setInCart(currentPost.id, inCart = currentPost.id !in cartIds)
+            } catch (error: Exception) {
+                if (_binding != null) {
+                    Toast.makeText(
+                        requireContext(),
+                        FirebaseErrorMapper.message(error),
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }
+    }
+
+    /** Текст кнопки корзины: «добавить в корзину» / «убрать из корзины». */
+    private fun updateCartButton() {
+        val currentPost = post ?: return
+        if (_binding == null || !currentPost.isListing) return
+
+        val inCart = currentPost.id in cartIds
+        binding.btnAddToCart.text =
+            if (inCart) "убрать из корзины" else "добавить в корзину"
     }
 
     override fun onResume() {
@@ -134,6 +188,8 @@ class PostDetailFragment : Fragment(R.layout.fragment_post_detail) {
             binding.tvDate.isVisible = false
         }
 
+        bindListing(post)
+
         val stars = PostComplexity.normalize(post.complexity)
         if (stars.isNotBlank()) {
             binding.tvComplexity.text = stars
@@ -162,6 +218,43 @@ class PostDetailFragment : Fragment(R.layout.fragment_post_detail) {
         if (post.imageUrls.isNotEmpty()) {
             binding.imagesPager.adapter = PostCarouselAdapter(post.imageUrls)
             binding.imagesPager.setCurrentItem(0, false)
+        }
+    }
+
+    /**
+     * Блок объявления: заголовок шапки, цена, обоснование, торг, доставка,
+     * кнопка корзины; комментарии у объявлений скрываются полностью.
+     */
+    private fun bindListing(post: Post) {
+        val isListing = post.isListing
+
+        binding.tvHeaderTitle.text = if (isListing) "объявление" else "публикация"
+
+        binding.tvPrice.isVisible = isListing && post.priceLabel != null
+        binding.tvPrice.text = post.priceLabel
+
+        binding.tvPriceJustification.isVisible =
+            isListing && post.priceJustification.isNotBlank()
+        binding.tvPriceJustification.text = post.priceJustification
+
+        binding.tvBargaining.isVisible = isListing && post.bargaining
+
+        binding.tvDelivery.isVisible = isListing && post.delivery.isNotEmpty()
+        binding.tvDelivery.text = "доставка: ${post.deliveryLabel}"
+
+        binding.btnAddToCart.isVisible = isListing
+        updateCartButton()
+
+        // У объявлений комментариев нет — прячем блок целиком.
+        binding.commentsDivider.isVisible = !isListing
+        binding.tvCommentsTitle.isVisible = !isListing
+        binding.commentInputDivider.isVisible = !isListing
+        binding.commentInput.isVisible = !isListing
+
+        if (isListing) {
+            // У публикаций эти два view управляет renderComments.
+            binding.rvComments.isVisible = false
+            binding.tvCommentsEmpty.isVisible = false
         }
     }
 
@@ -282,7 +375,9 @@ class PostDetailFragment : Fragment(R.layout.fragment_post_detail) {
                     } catch (error: Exception) {
                         Log.w(TAG, "Слушатель комментариев оборвался", error)
 
-                        if (_binding != null && commentsAdapter?.itemCount == 0) {
+                        if (_binding != null && commentsAdapter?.itemCount == 0 &&
+                            post?.isListing != true
+                        ) {
                             binding.tvCommentsEmpty.isVisible = true
                             binding.tvCommentsEmpty.text =
                                 "не удалось загрузить комментарии\n${FirebaseErrorMapper.message(error)}"
@@ -299,6 +394,9 @@ class PostDetailFragment : Fragment(R.layout.fragment_post_detail) {
     private fun renderComments(comments: List<Comment>) {
         val adapter = commentsAdapter ?: return
         if (_binding == null) return
+
+        // У объявлений комментариев нет — блок скрыт, ничего не трогаем.
+        if (post?.isListing == true) return
 
         serverComments = comments
 

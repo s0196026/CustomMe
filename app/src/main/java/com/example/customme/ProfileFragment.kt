@@ -1,9 +1,11 @@
 package com.example.customme
 
+import android.graphics.Color
 import android.os.Bundle
 import android.util.Log
 import android.view.View
 import android.widget.Toast
+import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
@@ -42,11 +44,23 @@ class ProfileFragment : Fragment(R.layout.fragment_profile) {
     /** Имя владельца профиля (подсказка; уточняется по его публикациям). */
     private var userName: String? = null
 
+    /** Открыть сразу вкладку «товары» (после публикации объявления). */
+    private var startWithGoods = false
+
     /** Владелец чужого профиля заблокирован текущим пользователем. */
     private var isBlocked = false
 
     /** id избранных публикаций текущего пользователя. */
     private var favoriteIds: Set<String> = emptySet()
+
+    /** id объявлений в корзине текущего пользователя. */
+    private var cartIds: Set<String> = emptySet()
+
+    /** Все публикации владельца профиля (кастомизации + товары). */
+    private var userPosts: List<Post> = emptyList()
+
+    /** false — вкладка «кастомизации», true — вкладка «товары». */
+    private var showGoods = false
 
     private val currentUid: String?
         get() = FirebaseAuth.getInstance().currentUser?.uid
@@ -59,6 +73,8 @@ class ProfileFragment : Fragment(R.layout.fragment_profile) {
         super.onCreate(savedInstanceState)
         userId = arguments?.getString(ARG_USER_ID)
         userName = arguments?.getString(ARG_USER_NAME)
+        startWithGoods = arguments?.getBoolean(ARG_START_GOODS) == true
+        showGoods = startWithGoods
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
@@ -95,14 +111,15 @@ class ProfileFragment : Fragment(R.layout.fragment_profile) {
             if (isOwnProfile) (96 * resources.displayMetrics.density).toInt() else 0
         )
 
-        binding.tvPostsTitle.text = if (isOwnProfile) {
-            "ваши кастомизации"
-        } else {
-            "кастомизации"
-        }
+        // Заголовки блоков: кастомизации и товары (объявления).
+        binding.tvTabCustoms.text = if (isOwnProfile) "ваши кастомизации" else "кастомизации"
+        binding.tvTabGoods.text = if (isOwnProfile) "ваши товары" else "товары"
+
+        binding.tvTabCustoms.setOnClickListener { selectGoodsTab(goods = false) }
+        binding.tvTabGoods.setOnClickListener { selectGoodsTab(goods = true) }
+        updateTabs()
 
         binding.tvUsername.text = displayUserName()
-
         // Кнопка «написать» — только в профиле другого пользователя.
         binding.btnWrite.isVisible = !isOwnProfile
         binding.btnWrite.setOnClickListener { openChatWithUser() }
@@ -135,7 +152,12 @@ class ProfileFragment : Fragment(R.layout.fragment_profile) {
                     addToBackStack = true
                 )
             }
-            binding.btnCart.setOnClickListener { showComingSoon("Корзина") }
+            binding.btnCart.setOnClickListener {
+                (activity as? MainActivity)?.openFragment(
+                    CartFragment(),
+                    addToBackStack = true
+                )
+            }
             binding.btnSettings.setOnClickListener {
                 (activity as? MainActivity)?.openFragment(
                     SettingsFragment(),
@@ -153,16 +175,49 @@ class ProfileFragment : Fragment(R.layout.fragment_profile) {
             onMenuClick = { post ->
                 if (isOwnProfile) openPostMenu(post) else openPost(post)
             },
-            onFavoriteClick = { post -> toggleFavorite(post) }
+            onFavoriteClick = { post -> toggleFavorite(post) },
+            onCartClick = { post -> toggleCart(post) }
         )
 
         binding.profileRecycler.layoutManager = GridLayoutManager(requireContext(), 2)
         binding.profileRecycler.adapter = adapter
 
-        binding.tvEmpty.text = if (isOwnProfile) {
-            "у вас пока нет публикаций"
-        } else {
-            "у пользователя пока нет публикаций"
+        renderTab()
+    }
+
+    /** Переключает вкладку «кастомизации» / «товары». */
+    private fun selectGoodsTab(goods: Boolean) {
+        if (showGoods == goods) return
+
+        showGoods = goods
+        updateTabs()
+        renderTab()
+    }
+
+    /** Выделение активной вкладки: чёрный текст у выбранной, серый — у остальной. */
+    private fun updateTabs() {
+        if (_binding == null) return
+
+        val selectedColor = ContextCompat.getColor(requireContext(), R.color.black)
+        val mutedColor = Color.parseColor("#999999")
+
+        binding.tvTabCustoms.setTextColor(if (showGoods) mutedColor else selectedColor)
+        binding.tvTabGoods.setTextColor(if (showGoods) selectedColor else mutedColor)
+    }
+
+    /** Показывает активную вкладку: публикации или объявления владельца. */
+    private fun renderTab() {
+        if (_binding == null) return
+
+        val visible = userPosts.filter { post -> post.isListing == showGoods }
+        adapter.submitList(visible)
+        binding.tvEmpty.isVisible = visible.isEmpty()
+
+        binding.tvEmpty.text = when {
+            isOwnProfile && showGoods -> "у вас пока нет товаров"
+            isOwnProfile -> "у вас пока нет публикаций"
+            showGoods -> "у пользователя пока нет товаров"
+            else -> "у пользователя пока нет публикаций"
         }
     }
 
@@ -186,15 +241,19 @@ class ProfileFragment : Fragment(R.layout.fragment_profile) {
                 try {
                     combine(
                         PostRepository.observeUserPosts(uid),
-                        FavoritesRepository.observeFavoriteIds()
-                    ) { posts, favorites -> posts to favorites }
-                        .collect { (posts, favorites) ->
+                        FavoritesRepository.observeFavoriteIds(),
+                        CartRepository.observeCartIds()
+                    ) { posts, favorites, cart -> Triple(posts, favorites, cart) }
+                        .collect { (posts, favorites, cart) ->
                             if (_binding == null) return@collect
 
                             favoriteIds = favorites
+                            cartIds = cart
                             adapter.setFavoriteIds(favorites)
-                            adapter.submitList(posts)
-                            binding.tvEmpty.isVisible = posts.isEmpty()
+                            adapter.setCartIds(cart)
+
+                            userPosts = posts
+                            renderTab()
 
                             // Для чужого профиля имя могло прийти только из публикаций.
                             if (!isOwnProfile && userName.isNullOrBlank()) {
@@ -207,6 +266,7 @@ class ProfileFragment : Fragment(R.layout.fragment_profile) {
                         }
                 } catch (error: Exception) {
                     if (_binding != null) {
+                        userPosts = emptyList()
                         adapter.submitList(emptyList())
                         binding.tvEmpty.isVisible = true
                         binding.tvEmpty.text = FirebaseErrorMapper.message(error)
@@ -231,6 +291,23 @@ class ProfileFragment : Fragment(R.layout.fragment_profile) {
                     post.id,
                     favorite = post.id !in favoriteIds
                 )
+            } catch (error: Exception) {
+                if (_binding != null) {
+                    Toast.makeText(
+                        requireContext(),
+                        FirebaseErrorMapper.message(error),
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }
+    }
+
+    /** Кладёт/убирает объявление в корзине (иконка корзины на карточке). */
+    private fun toggleCart(post: Post) {
+        viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                CartRepository.setInCart(post.id, inCart = post.id !in cartIds)
             } catch (error: Exception) {
                 if (_binding != null) {
                     Toast.makeText(
@@ -400,10 +477,6 @@ class ProfileFragment : Fragment(R.layout.fragment_profile) {
         })
     }
 
-    private fun showComingSoon(section: String) {
-        Toast.makeText(requireContext(), "$section: раздел в разработке", Toast.LENGTH_SHORT).show()
-    }
-
     override fun onDestroyView() {
         super.onDestroyView()
         _binding = null
@@ -415,9 +488,18 @@ class ProfileFragment : Fragment(R.layout.fragment_profile) {
 
         private const val ARG_USER_ID = "user_id"
         private const val ARG_USER_NAME = "user_name"
+        private const val ARG_START_GOODS = "start_goods"
 
-        /** Профиль текущего пользователя (вкладка «Профиль»). */
-        fun newInstance(): ProfileFragment = ProfileFragment()
+        /** Профиль текущего пользователя (вкладка «Профиль»).
+         *  @param startGoods открыть сразу вкладку «товары».
+         */
+        fun newInstance(startGoods: Boolean = false): ProfileFragment {
+            return ProfileFragment().apply {
+                if (startGoods) {
+                    arguments = Bundle().apply { putBoolean(ARG_START_GOODS, true) }
+                }
+            }
+        }
 
         /** Профиль другого пользователя; [userName] — имя автора публикации. */
         fun newInstance(userId: String, userName: String?): ProfileFragment {
