@@ -20,6 +20,9 @@ import kotlinx.coroutines.launch
  * Список объявлений, отмеченных иконкой корзины в ленте; тап по карточке
  * открывает объявление, «убрать» убирает его из корзины, «очистить» —
  * очищает корзину целиком. Обновление живое (слушатель документа пользователя).
+ *
+ * Долгое нажатие по товару выбирает его для оформления: карточка подсвечивается,
+ * внизу появляется кнопка «перейти к оформлению» → [CheckoutFragment].
  */
 class CartFragment : Fragment(R.layout.fragment_cart) {
 
@@ -40,6 +43,8 @@ class CartFragment : Fragment(R.layout.fragment_cart) {
         }
 
         binding.btnClear.setOnClickListener { confirmClear() }
+
+        binding.btnCheckout.setOnClickListener { openCheckout() }
 
         setupMenu()
         setupList()
@@ -78,11 +83,32 @@ class CartFragment : Fragment(R.layout.fragment_cart) {
     private fun setupList() {
         adapter = CartAdapter(
             onItemClick = { post -> openPost(post) },
-            onRemoveClick = { post -> removeFromCart(post) }
+            onRemoveClick = { post -> removeFromCart(post) },
+            onSelectionChanged = { selected -> renderCheckoutButton(selected.size) }
         )
 
         binding.rvCart.layoutManager = LinearLayoutManager(requireContext())
         binding.rvCart.adapter = adapter
+    }
+
+    /** Кнопка оформления видна только при выбранном товаре. */
+    private fun renderCheckoutButton(selectedCount: Int) {
+        if (_binding == null) return
+        binding.btnCheckout.isVisible = selectedCount > 0
+        binding.btnCheckout.text =
+            if (selectedCount > 0) "перейти к оформлению ($selectedCount)"
+            else "перейти к оформлению"
+    }
+
+    /** Переход к оформлению выбранных товаров. */
+    private fun openCheckout() {
+        val selected = adapter.selectedPosts()
+        if (selected.isEmpty()) return
+
+        (activity as? MainActivity)?.openFragment(
+            CheckoutFragment.newInstance(selected.map { post -> post.id }),
+            addToBackStack = true
+        )
     }
 
     private fun loadCart() {

@@ -27,8 +27,14 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
 
     private var blockedAdapter: BlockedUsersAdapter? = null
 
+    /** Разделы заказов: покупки (я купил) и заказы (купили у меня). */
+    private var purchasesAdapter: OrdersAdapter? = null
+    private var salesAdapter: OrdersAdapter? = null
+
     /** Список развёрнут по умолчанию — как на открытии экрана. */
     private var blockedExpanded = true
+    private var purchasesExpanded = true
+    private var ordersExpanded = true
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
@@ -36,14 +42,18 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
 
         setupHeader()
         setupBlockedList()
+        setupOrders()
         setupLogout()
         setupMenu()
 
         loadBlocked()
+        loadOrders()
     }
 
     override fun onDestroyView() {
         blockedAdapter = null
+        purchasesAdapter = null
+        salesAdapter = null
         _binding = null
         super.onDestroyView()
     }
@@ -136,6 +146,91 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
                 }
             }
         }
+    }
+
+    // --- Заказы: покупки и заказы ---
+
+    private fun setupOrders() {
+        purchasesAdapter = OrdersAdapter { order ->
+            "продавец: ${order.sellerName.ifBlank { "пользователь" }}"
+        }
+        binding.rvPurchases.layoutManager = LinearLayoutManager(requireContext())
+        binding.rvPurchases.adapter = purchasesAdapter
+
+        salesAdapter = OrdersAdapter { order ->
+            "покупатель: ${order.buyerName.ifBlank { "пользователь" }}"
+        }
+        binding.rvOrders.layoutManager = LinearLayoutManager(requireContext())
+        binding.rvOrders.adapter = salesAdapter
+
+        // Сворачивание разделов — как у заблокированных пользователей.
+        binding.btnPurchasesToggle.setOnClickListener {
+            purchasesExpanded = !purchasesExpanded
+            binding.purchasesContainer.isVisible = purchasesExpanded
+            binding.icPurchasesArrow.rotation = if (purchasesExpanded) 0f else 180f
+        }
+        binding.btnOrdersToggle.setOnClickListener {
+            ordersExpanded = !ordersExpanded
+            binding.ordersContainer.isVisible = ordersExpanded
+            binding.icOrdersArrow.rotation = if (ordersExpanded) 0f else 180f
+        }
+    }
+
+    /** Два живых списка заказов: мои покупки и заказы сделанные у меня. */
+    private fun loadOrders() {
+        observeOrders(OrderRepository.observePurchases()) { orders ->
+            renderPurchases(orders)
+        }
+        observeOrders(OrderRepository.observeSales()) { orders ->
+            renderSales(orders)
+        }
+    }
+
+    /**
+     * Подписка на один список заказов с повтором при обрыве —
+     * тот же приём, что у заблокированных пользователей.
+     */
+    private fun observeOrders(
+        flow: kotlinx.coroutines.flow.Flow<List<Order>>,
+        render: (List<Order>) -> Unit
+    ) {
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (true) {
+                    try {
+                        flow.collect { orders ->
+                            if (_binding != null) render(orders)
+                        }
+                        delay(RETRY_DELAY_MS)
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        Log.w(TAG, "Слушатель заказов оборвался", error)
+                        delay(RETRY_DELAY_MS)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun renderPurchases(orders: List<Order>) {
+        if (_binding == null) return
+
+        purchasesAdapter?.submitList(orders)
+        binding.tvPurchasesTitle.text =
+            if (orders.isEmpty()) "покупки" else "покупки (${orders.size})"
+        binding.tvPurchasesEmpty.isVisible = orders.isEmpty()
+        binding.rvPurchases.isVisible = orders.isNotEmpty()
+    }
+
+    private fun renderSales(orders: List<Order>) {
+        if (_binding == null) return
+
+        salesAdapter?.submitList(orders)
+        binding.tvOrdersTitle.text =
+            if (orders.isEmpty()) "заказы" else "заказы (${orders.size})"
+        binding.tvOrdersEmpty.isVisible = orders.isEmpty()
+        binding.rvOrders.isVisible = orders.isNotEmpty()
     }
 
     // --- Выход из аккаунта ---
