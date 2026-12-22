@@ -132,6 +132,9 @@ class ChatFragment : Fragment(R.layout.fragment_chat) {
         val text = binding.etMessage.text?.toString().orEmpty().trim()
         if (text.isEmpty()) return
 
+        // Очищаем сразу, как в мессенджерах: сообщение уходит, поле пустое.
+        // Если отправка упадёт — вернём текст обратно (см. catch).
+        binding.etMessage.setText("")
         binding.btnSend.isEnabled = false
 
         viewLifecycleOwner.lifecycleScope.launch {
@@ -142,11 +145,14 @@ class ChatFragment : Fragment(R.layout.fragment_chat) {
                 pendingMessages.add(sent)
 
                 if (_binding != null) {
-                    binding.etMessage.setText("")
                     renderMessages(serverMessages)
                 }
             } catch (error: Exception) {
                 if (_binding != null) {
+                    // Отправка не удалась — возвращаем текст, чтобы не потерять.
+                    if (binding.etMessage.text.isNullOrEmpty()) {
+                        binding.etMessage.setText(text)
+                    }
                     Toast.makeText(
                         requireContext(),
                         FirebaseErrorMapper.message(error),
