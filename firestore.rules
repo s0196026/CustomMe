@@ -84,5 +84,33 @@ service cloud.firestore {
         allow update, delete: if false;
       }
     }
+
+    match /orders/{orderId} {
+      // Заказ видят только его стороны: покупатель и продавец.
+      // Списки в настройках запрашиваются через whereEqualTo(buyerId/sellerId).
+      allow read: if signedIn()
+        && (resource.data.buyerId == request.auth.uid
+            || resource.data.sellerId == request.auth.uid);
+
+      // Оформление из корзины: покупатель — текущий пользователь,
+      // адрес пункта выдачи обязателен, товары не пусты.
+      allow create: if signedIn()
+        && request.resource.data.buyerId == request.auth.uid
+        && request.resource.data.buyerName is string
+        && request.resource.data.sellerId is string
+        && request.resource.data.sellerName is string
+        && request.resource.data.items is list
+        && request.resource.data.items.size() > 0
+        && request.resource.data.items.size() <= 50
+        && request.resource.data.pickupPoint is string
+        && request.resource.data.pickupPoint.size() > 0
+        && request.resource.data.pickupPoint.size() <= 500
+        && request.resource.data.totalPrice is number
+        && request.resource.data.totalPrice >= 0
+        && request.resource.data.createdAt is int;
+
+      // Заказы неизменяемы: их нельзя править и удалять.
+      allow update, delete: if false;
+    }
   }
 }
