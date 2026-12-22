@@ -24,6 +24,9 @@ import com.yandex.mapkit.geometry.Point
 import com.yandex.mapkit.map.CameraPosition
 import com.yandex.mapkit.map.IconStyle
 import com.yandex.mapkit.map.MapObjectTapListener
+import com.yandex.mapkit.location.Location
+import com.yandex.mapkit.location.LocationListener
+import com.yandex.mapkit.location.LocationStatus
 import com.yandex.mapkit.search.BusinessObjectMetadata
 import com.yandex.mapkit.search.Response
 import com.yandex.mapkit.search.SearchFactory
@@ -32,6 +35,7 @@ import com.yandex.mapkit.search.SearchManagerType
 import com.yandex.mapkit.search.SearchOptions
 import com.yandex.mapkit.search.SearchType
 import com.yandex.mapkit.search.Session
+import com.yandex.mapkit.user_location.UserLocationLayer
 import com.yandex.runtime.Error
 import com.yandex.runtime.image.ImageProvider
 import java.lang.ref.WeakReference
@@ -41,18 +45,43 @@ import java.lang.ref.WeakReference
  * «пункты приёма одежды», отмечает найденные организации и пункты
  * из файла [DropOffPoints].
  *
- * Поиск выполняется один раз — при открытии экрана (см. [submitSearch]).
+ * До выдачи разрешения на геолокацию карта не открывается — показывается
+ * экран-гейт с кнопкой запроса. После выдачи камера наводится на
+ * местоположение пользователя, синий маркер отмечает его на карте,
+ * а поиск выполняется в районе местоположения.
  */
 class MapFragment : Fragment(R.layout.fragment_map) {
 
     private var _binding: FragmentMapBinding? = null
     private val binding get() = _binding!!
 
-    /** Камера уже наведена на город — чтобы не сбрасывать позицию при возврате на экран. */
-    private var cameraInitialized = false
+    /** Карта инициализирована для текущего view — камера, метки, поиск. */
+    private var mapOpened = false
 
     /** Поиск отправлен для текущего view — при пересоздании view ищем заново. */
     private var searchSubmitted = false
+
+    /** Местоположение пользователя получено (или таймаут истёк — взят город). */
+    private var locationResolved = false
+
+    /** Точка привязки камеры и поиска: геолокация пользователя либо город. */
+    private var searchCenter: Point? = null
+
+    /** Экран активен (между onStart и onStop) — камера применяется только при этом. */
+    private var started = false
+
+    /** Слой с местоположением пользователя (синий маркер на карте). */
+    private var userLocationLayer: UserLocationLayer? = null
+
+    /** Одноразовый запрос геолокации — слушателя держим сильной ссылкой. */
+    private var locationManager: com.yandex.mapkit.location.LocationManager? = null
+    private var locationListener: LocationListener? = null
+
+    /** Отложенный запасной вариант: нет геолокации за отведённое время — город. */
+    private val locationTimeout = Runnable {
+        if (_binding == null || locationResolved) return@Runnable
+        resolveLocation(null)
+    }
 
     /** Менеджер поиска создаётся один раз после инициализации MapKit. */
     private var searchManager: SearchManager? = null
@@ -76,19 +105,24 @@ class MapFragment : Fragment(R.layout.fragment_map) {
     /** Запрос разрешения на геолокацию при первом обращении к карте. */
     private lateinit var requestLocationPermission: ActivityResultLauncher<String>
 
+    /** Системный диалог уже запрашивался — при отказе остаётся кнопка на гейте. */
+    private var permissionRequested = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         requestLocationPermission = registerForActivityResult(
             ActivityResultContracts.RequestPermission()
         ) { granted ->
-            // Карта и поиск работают и без разрешения — просто сообщаем,
-            // что местоположение показано не будет.
-            if (!granted) {
+            if (granted) {
+                // Разрешение выдано — открываем карту и наводим на местоположение.
+                // Если экран сейчас остановлен, откроет onStart().
+                if (started) openMap()
+            } else {
                 context?.let {
                     Toast.makeText(
                         it,
-                        "без доступа к геолокации карта не покажет ваше местоположение",
+                        "без разрешения на геолокацию карта не откроется",
                         Toast.LENGTH_LONG
                     ).show()
                 }
@@ -108,21 +142,31 @@ class MapFragment : Fragment(R.layout.fragment_map) {
             binding.cardPoint.isVisible = false
         }
 
+        binding.btnGrantPermission.setOnClickListener {
+            requestLocationPermission.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+        }
+
         // Если MapKit не смог стартовать (нет ключа / ошибка SDK) — показываем
         // сообщение вместо падения или пустого экрана карты.
         if (!CustomMeApplication.mapKitAvailable) {
             binding.tvMapUnavailable.isVisible = true
         }
 
-        // Первое открытие карты — запрашиваем доступ к геолокации;
-        // после выдачи разрешения диалог больше не показывается.
-        ensureLocationPermission()
-    }
-
-    /** Запрашивает разрешение на геолокацию, если оно ещё не выдано. */
-    private fun ensureLocationPermission() {
-        if (hasLocationPermission()) return
-        requestLocationPermission.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+        // До выдачи разрешения карта скрыта — показан экран-гейт
+        // с кнопкой запроса геолокации. При первом открытии экрана
+        // системный диалог запрашиваем сразу; при отказе остаётся гейт
+        // с кнопкой повторного запроса.
+        if (hasLocationPermission()) {
+            binding.permissionGate.isVisible = false
+            binding.mapView.isVisible = true
+        } else {
+            binding.permissionGate.isVisible = true
+            binding.mapView.isVisible = false
+            if (!permissionRequested) {
+                permissionRequested = true
+                requestLocationPermission.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+            }
+        }
     }
 
     /**
@@ -143,35 +187,105 @@ class MapFragment : Fragment(R.layout.fragment_map) {
 
     override fun onStart() {
         super.onStart()
+        started = true
 
         // Без onStart() у MapKitFactory карта не будет отображаться (см. документацию
         // «Начало работы с MapKit для Android», Шаг 4).
         MapKitFactory.getInstance().onStart()
         binding.mapView.onStart()
 
-        // Наводим камеру только после onStart() — до этого MapKit не применяет move().
-        if (!cameraInitialized) {
-            cameraInitialized = true
-            moveToCityCenter()
-            // Пункты из файла рисуем один раз на созданный view.
-            showFilePoints()
+        // Разрешение уже выдано (например, возврат на экран) — открываем карту.
+        // Без разрешения mapView остаётся скрытым, виден экран-гейт.
+        if (hasLocationPermission()) {
+            openMap()
         }
+    }
 
-        // Открываем карту с запросом «пункты приёма одежды».
+    override fun onStop() {
+        started = false
+        binding.mapView.removeCallbacks(locationTimeout)
+        binding.mapView.onStop()
+        MapKitFactory.getInstance().onStop()
+        super.onStop()
+    }
+
+    /**
+     * Открывает карту после выдачи разрешения: показывает mapView,
+     * ставит метки пунктов, включает слой местоположения пользователя
+     * и запрашивает геолокацию (без неё — таймаут и город по умолчанию).
+     */
+    private fun openMap() {
+        if (_binding == null || mapOpened || !CustomMeApplication.mapKitAvailable) return
+        mapOpened = true
+
+        binding.permissionGate.isVisible = false
+        binding.mapView.isVisible = true
+
+        // Метки пунктов из файла — до геолокации, они не зависят от камеры.
+        showFilePoints()
+
+        // Синий маркер местоположения пользователя на карте.
+        userLocationLayer = MapKitFactory.getInstance()
+            .createUserLocationLayer(binding.mapView.mapWindow)
+            .apply {
+                isVisible = true
+                setAutoZoomEnabled(false)
+            }
+
+        requestUserLocation()
+    }
+
+    /**
+     * Один запрос местоположения: при успехе камера и поиск привязываются
+     * к пользователю, при молчании GPS за [LOCATION_TIMEOUT_MS] — к городу
+     * из [DropOffPoints].
+     */
+    private fun requestUserLocation() {
+        if (_binding == null || locationResolved) return
+
+        val listener = object : LocationListener {
+            override fun onLocationUpdated(location: Location) {
+                // Колбэк MapKit может прийти вне главного потока —
+                // переносим на UI-поток view.
+                _binding?.root?.post { resolveLocation(location.position) }
+            }
+
+            override fun onLocationStatusUpdated(status: LocationStatus) = Unit
+        }
+        locationListener = listener
+
+        locationManager = MapKitFactory.getInstance().createLocationManager()
+        locationManager?.requestSingleUpdate(WeakReference(listener))
+
+        binding.mapView.postDelayed(locationTimeout, LOCATION_TIMEOUT_MS)
+    }
+
+    /**
+     * Фиксирует точку привязки: геолокацию пользователя либо (по таймауту)
+     * центр города. Наводит камеру и запускает поиск «пункты приёма одежды»
+     * в районе этой точки. Вызывается один раз.
+     */
+    private fun resolveLocation(point: Point?) {
+        if (_binding == null || locationResolved) return
+        locationResolved = true
+        binding.mapView.removeCallbacks(locationTimeout)
+
+        val fallback = Point(DropOffPoints.DEFAULT_LATITUDE, DropOffPoints.DEFAULT_LONGITUDE)
+        val center = point ?: fallback
+        searchCenter = center
+
+        moveCamera(center, if (point != null) ZOOM_ON_USER else DropOffPoints.DEFAULT_ZOOM)
+
+        // Открываем карту с запросом «пункты приёма одежды» вокруг центра.
         if (!searchSubmitted && CustomMeApplication.mapKitAvailable) {
             searchSubmitted = true
             submitSearch()
         }
     }
 
-    override fun onStop() {
-        binding.mapView.onStop()
-        MapKitFactory.getInstance().onStop()
-        super.onStop()
-    }
-
-    /** Отправляет поисковый запрос «пункты приёма одежды» в районе города. */
+    /** Отправляет поисковый запрос «пункты приёма одежды» в районе [searchCenter]. */
     private fun submitSearch() {
+        val center = searchCenter ?: return
         val manager = searchManager ?: SearchFactory.getInstance()
             .createSearchManager(SearchManagerType.COMBINED)
             .also { searchManager = it }
@@ -184,7 +298,7 @@ class MapFragment : Fragment(R.layout.fragment_map) {
 
         searchSession = manager.submit(
             SEARCH_QUERY,
-            searchArea(),
+            searchArea(center),
             searchOptions,
             object : Session.SearchListener {
                 override fun onSearchResponse(response: Response) {
@@ -206,18 +320,19 @@ class MapFragment : Fragment(R.layout.fragment_map) {
     }
 
     /**
-     * Область поиска — район вокруг центра города из [DropOffPoints].
-     * Фиксированная область (а не видимая область карты) нужна, чтобы запрос
-     * не зависел от положения камеры во время анимации открытия экрана.
+     * Область поиска — район вокруг точки [center] (геолокация пользователя
+     * либо город по умолчанию). Фиксированная область (а не видимая область
+     * карты) нужна, чтобы запрос не зависел от положения камеры во время
+     * анимации открытия экрана.
      */
-    private fun searchArea(): Geometry {
+    private fun searchArea(center: Point): Geometry {
         val southWest = Point(
-            DropOffPoints.DEFAULT_LATITUDE - SEARCH_AREA_LAT_DEG,
-            DropOffPoints.DEFAULT_LONGITUDE - SEARCH_AREA_LON_DEG
+            center.latitude - SEARCH_AREA_LAT_DEG,
+            center.longitude - SEARCH_AREA_LON_DEG
         )
         val northEast = Point(
-            DropOffPoints.DEFAULT_LATITUDE + SEARCH_AREA_LAT_DEG,
-            DropOffPoints.DEFAULT_LONGITUDE + SEARCH_AREA_LON_DEG
+            center.latitude + SEARCH_AREA_LAT_DEG,
+            center.longitude + SEARCH_AREA_LON_DEG
         )
         return Geometry.fromBoundingBox(BoundingBox(southWest, northEast))
     }
@@ -339,13 +454,6 @@ class MapFragment : Fragment(R.layout.fragment_map) {
         moveCamera(Point(point.latitude, point.longitude), ZOOM_ON_POINT)
     }
 
-    private fun moveToCityCenter() {
-        moveCamera(
-            Point(DropOffPoints.DEFAULT_LATITUDE, DropOffPoints.DEFAULT_LONGITUDE),
-            DropOffPoints.DEFAULT_ZOOM
-        )
-    }
-
     private fun moveCamera(target: Point, zoom: Float) {
         if (_binding == null) return
 
@@ -359,8 +467,20 @@ class MapFragment : Fragment(R.layout.fragment_map) {
         searchSession = null
         searchManager = null
 
-        // View пересоздаётся — камеру и поиск нужно выполнить заново.
-        cameraInitialized = false
+        // Запрос геолокации и таймаут — отвязываем от уничтожаемого view.
+        binding.mapView.removeCallbacks(locationTimeout)
+        locationListener?.let { listener ->
+            locationManager?.unsubscribe(WeakReference(listener))
+        }
+        locationListener = null
+        locationManager = null
+        userLocationLayer?.isVisible = false
+        userLocationLayer = null
+
+        // View пересоздаётся — геолокацию, камеру и поиск нужно выполнить заново.
+        mapOpened = false
+        locationResolved = false
+        searchCenter = null
         searchSubmitted = false
 
         super.onDestroyView()
@@ -383,6 +503,12 @@ class MapFragment : Fragment(R.layout.fragment_map) {
 
         /** На каком масштабе показывать точку при нажатии на метку. */
         const val ZOOM_ON_POINT = 16f
+
+        /** Масштаб при наводке камеры на местоположение пользователя. */
+        const val ZOOM_ON_USER = 14f
+
+        /** Сколько ждать геолокацию, прежде чем открыть карту на городе (мс). */
+        const val LOCATION_TIMEOUT_MS = 5_000L
 
         /** Размер метки на карте в dp (иконка в векторе — 36dp). */
         const val MARKER_SIZE_DP = 36f

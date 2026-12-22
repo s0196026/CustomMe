@@ -67,6 +67,56 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/mapHeader" />
 
+    <!-- Экран запроса разрешения: карта не открывается до выдачи геолокации -->
+    <LinearLayout
+        android:id="@+id/permissionGate"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:background="@color/white"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:paddingStart="32dp"
+        android:paddingEnd="32dp"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/mapHeader"
+        tools:visibility="visible">
+
+        <TextView
+            android:id="@+id/tvGateText"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:text="для открытия карты нужно\nразрешение на геолокацию"
+            android:textColor="@color/black"
+            android:textSize="16sp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnGrantPermission"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:layout_marginTop="20dp"
+            android:backgroundTint="@color/green_dark"
+            android:text="предоставить разрешение"
+            android:textAllCaps="false"
+            android:textColor="@color/white"
+            android:textSize="15sp"
+            android:textStyle="bold"
+            app:cornerRadius="24dp" />
+
+        <TextView
+            android:id="@+id/tvGateHint"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:gravity="center"
+            android:text="карта показывает пункты приёма\nвокруг вашего местоположения"
+            android:textColor="#757575"
+            android:textSize="13sp" />
+    </LinearLayout>
+
     <!-- Карточка с информацией о выбранном пункте -->
     <androidx.cardview.widget.CardView
         android:id="@+id/cardPoint"
